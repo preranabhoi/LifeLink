@@ -3,6 +3,7 @@ import {
   getPatientProfile,
   updatePatientMedicalProfile,
   addLabReportRecord,
+  getPatientAuditTrail,
 } from '../controllers/patientController.js';
 import { protect, requireRole } from '../middleware/authMiddleware.js';
 
@@ -35,4 +36,11 @@ router.post('/profile', requireRole('patient', 'admin'), updatePatientMedicalPro
  */
 router.post('/lab-reports', requireRole('patient', 'admin'), addLabReportRecord);
 
+/**
+ * @route   GET /api/patient/audit-trail
+ * @desc    Get logged in patient's access audit trail (Audit Trail Requirement 5)
+ */
+router.get('/audit-trail', requireRole('patient', 'admin'), getPatientAuditTrail);
+
 export default router;
+

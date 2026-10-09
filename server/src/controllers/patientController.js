@@ -202,6 +202,69 @@ export const updatePatientMedicalProfile = async (req, res) => {
 };
 
 /**
+ * @desc    Get authenticated patient's audit trail history (Audit Trail Requirement 5)
+ * @route   GET /api/patient/audit-trail
+ * @access  Private (Patient only - strictly restricted to self)
+ */
+export const getPatientAuditTrail = async (req, res) => {
+  const userId = req.user._id || req.user.id;
+  const requestedPatientId = req.query.patientId;
+
+  // Enforce boundary: Patient cannot inspect another patient's audit trail (Test 4)
+  if (
+    requestedPatientId &&
+    requestedPatientId !== String(userId) &&
+    req.user.role === 'patient'
+  ) {
+    return sendError(
+      res,
+      'Access denied: You are not authorized to view another patient\'s audit history.',
+      403
+    );
+  }
+
+  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    const mockTrail = [
+      {
+        _id: 'aud_mock_1',
+        accessorName: 'Paramedic - Rohit Patil',
+        accessorRole: 'LifeLink Paramedic',
+        organization: '108 Emergency Response Team',
+        accessType: 'LIMITED ACCESS',
+        accessLevel: 'Paramedic Emergency Summary',
+        reason: 'Emergency QR Scan',
+        timestamp: new Date().toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }),
+      },
+    ];
+    return sendSuccess(
+      res,
+      mockTrail,
+      'Patient audit history retrieved (decoupled mode).'
+    );
+  }
+
+  try {
+    const profile = await EmergencyProfile.findOne({ userId });
+    const auditTrail = profile?.auditTrail || [];
+
+    return sendSuccess(
+      res,
+      auditTrail,
+      `Retrieved ${auditTrail.length} access audit events.`
+    );
+  } catch (err) {
+    throw err;
+  }
+};
+
+/**
  * @desc    Add a safe placeholder lab diagnostic report record (Requirement 10)
  * @route   POST /api/patient/lab-reports
  * @access  Private (Patient only)
@@ -253,3 +316,5 @@ export const addLabReportRecord = async (req, res) => {
     throw err;
   }
 };
+
+

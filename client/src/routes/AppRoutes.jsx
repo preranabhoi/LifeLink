@@ -10,6 +10,7 @@ import QRScreen from '../pages/QRScreen';
 import DoctorDashboard from '../pages/DoctorDashboard';
 import ParamedicScanner from '../pages/ParamedicScanner';
 import AccessResult from '../pages/AccessResult';
+import AdminDoctorReview from '../pages/AdminDoctorReview';
 import Profile from '../pages/Profile';
 import NotFound from '../pages/NotFound';
 
@@ -120,7 +121,29 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* 6. Protected User Profile & Settings */}
+      {/* 6. Protected Admin Doctor Review Portal (Requirement 3 & 14) */}
+      <Route
+        path="/admin/doctor-review"
+        element={
+          <ProtectedRoute allowedRoles={['admin', 'doctor']}>
+            <AppLayout>
+              <AdminDoctorReview />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/review"
+        element={
+          <ProtectedRoute allowedRoles={['admin', 'doctor']}>
+            <AppLayout>
+              <AdminDoctorReview />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      {/* 7. Protected User Profile & Settings */}
       <Route
         path="/profile"
         element={
@@ -132,7 +155,7 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* 7. 404 Not Found Fallback */}
+      {/* 8. 404 Not Found Fallback */}
       <Route
         path="*"
         element={

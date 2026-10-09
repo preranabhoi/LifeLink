@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { EmergencyProfile, generateSecureQRToken } from '../models/EmergencyProfile.js';
 import { User } from '../models/User.js';
+import { AuditLog, recordAuditLog } from '../models/AuditLog.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
 /**
@@ -208,6 +209,16 @@ export const resolveQR = async (req, res) => {
 
   // Requirement 7: If a doctor is pending or rejected, deny access
   if (role === 'doctor' && doctorVerificationStatus !== 'approved') {
+    await recordAuditLog({
+      actorId: req.user._id || req.user.id,
+      actorName: fullName || 'Unverified Doctor',
+      actorRole: 'doctor',
+      action: 'ACCESS_DENIED_UNVERIFIED_DOCTOR',
+      outcome: 'DENIED',
+      reason: `QR Emergency Scan Blocked: Doctor verification status is ${doctorVerificationStatus || 'pending'}`,
+      accessLevel: 'Emergency Summary Blocked',
+    });
+
     return sendError(
       res,
       'Doctor credentials are currently pending administrative verification. Access to patient emergency records is restricted until approved.',
@@ -219,6 +230,16 @@ export const resolveQR = async (req, res) => {
   if (mongoose.connection.readyState !== 1) {
     // Decoupled mode fallback for tests
     const isDoctor = role === 'doctor' || role === 'admin';
+    await recordAuditLog({
+      actorId: req.user._id || req.user.id,
+      actorName: fullName || (isDoctor ? 'Verified Physician' : 'LifeLink Paramedic'),
+      actorRole: role,
+      action: 'QR_EMERGENCY_SCAN',
+      outcome: isDoctor ? 'GRANTED' : 'LIMITED_GRANTED',
+      reason: 'Emergency QR Scan Verification (decoupled mode)',
+      accessLevel: isDoctor ? 'Full Doctor Access' : 'Paramedic Emergency Summary',
+    });
+
     return sendSuccess(
       res,
       {
@@ -304,6 +325,21 @@ export const resolveQR = async (req, res) => {
     }
 
     await profile.save();
+
+    // Centralized system audit log
+    await recordAuditLog({
+      actorId: req.user._id || null,
+      actorName: fullName || (isDoctor ? 'Verified Physician' : 'LifeLink Paramedic'),
+      actorRole: role,
+      patientId: patientUser._id,
+      patientLifeLinkId: patientUser.lifeLinkId,
+      patientName: patientUser.fullName,
+      action: 'QR_EMERGENCY_SCAN',
+      outcome: isDoctor ? 'GRANTED' : 'LIMITED_GRANTED',
+      reason: 'Emergency QR Scan Verification',
+      accessLevel,
+      organization: req.user.hospitalName || req.user.paramedicOrganization || 'Emergency Service',
+    });
 
     // 4. Construct Role-Specific Safe Response Payload
     let safeMedicalProfile;

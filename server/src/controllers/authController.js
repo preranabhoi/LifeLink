@@ -158,6 +158,7 @@ export const registerDoctor = async (req, res) => {
     mobileNumber,
     password,
     medicalRegistrationNumber,
+    stateMedicalCouncil,
     specialization,
     hospitalName,
   } = req.body;
@@ -179,6 +180,7 @@ export const registerDoctor = async (req, res) => {
   const cleanEmail = email.trim().toLowerCase();
   const cleanMobile = mobileNumber.trim();
   const cleanRegNo = medicalRegistrationNumber.trim();
+  const cleanCouncil = stateMedicalCouncil ? stateMedicalCouncil.trim() : 'State Medical Council';
 
   // If MongoDB is not connected
   if (mongoose.connection.readyState !== 1) {
@@ -189,6 +191,7 @@ export const registerDoctor = async (req, res) => {
       mobileNumber: cleanMobile,
       role: 'doctor',
       medicalRegistrationNumber: cleanRegNo,
+      stateMedicalCouncil: cleanCouncil,
       doctorVerificationStatus: 'pending',
       isIdentityVerified: false,
     };
@@ -225,10 +228,20 @@ export const registerDoctor = async (req, res) => {
       password,
       role: 'doctor',
       medicalRegistrationNumber: cleanRegNo,
+      stateMedicalCouncil: cleanCouncil,
       specialization: specialization ? specialization.trim() : 'General Medicine',
       hospitalName: hospitalName ? hospitalName.trim() : 'Medical Center',
       doctorVerificationStatus: 'pending', // Starts as pending (Requirement 9)
       isIdentityVerified: false,
+      verificationAuditTrail: [
+        {
+          action: 'submitted',
+          status: 'pending',
+          changedByName: fullName.trim(),
+          reason: `Initial doctor registration submitted with Council: ${cleanCouncil}`,
+          timestamp: new Date(),
+        },
+      ],
     });
 
     const token = generateToken(newDoctor);

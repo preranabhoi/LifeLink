@@ -1,8 +1,9 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   Stethoscope,
   ShieldCheck,
+  ShieldAlert,
   ScanLine,
   Building2,
   FileCheck2,
@@ -13,90 +14,385 @@ import {
   UserCheck,
   AlertCircle,
   Activity,
+  XCircle,
+  Edit3,
+  Loader2,
+  Lock,
+  Sparkles,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
+import Input from '../components/common/Input';
 import { useAuth } from '../context/AuthContext';
+import { doctorService } from '../services/doctorService';
 
 export const DoctorDashboard = () => {
   const navigate = useNavigate();
   const { doctorData, patientData } = useAuth();
-  const checklist = doctorData.verificationChecklist;
+
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [statusInfo, setStatusInfo] = useState({
+    doctorVerificationStatus: doctorData.doctorVerificationStatus || 'pending',
+    medicalRegistrationNumber: doctorData.medicalRegistrationNumber || 'MCI-2018-884920',
+    stateMedicalCouncil: doctorData.stateMedicalCouncil || 'Maharashtra Medical Council',
+    hospitalName: doctorData.hospitalName || 'Ruby Hall Clinic, Pune',
+    specialization: doctorData.specialization || 'Emergency Medicine',
+    verificationRejectionReason: '',
+  });
+
+  const [showEditCredentials, setShowEditCredentials] = useState(false);
+  const [editForm, setEditForm] = useState({
+    medicalRegistrationNumber: '',
+    stateMedicalCouncil: 'Maharashtra Medical Council',
+    hospitalName: '',
+    specialization: '',
+  });
+
+  const [feedback, setFeedback] = useState({ type: '', message: '' });
+
+  // Load live verification status
+  const loadStatus = async () => {
+    setLoading(true);
+    try {
+      const res = await doctorService.getVerificationStatus();
+      if (res?.success && res.data) {
+        setStatusInfo(res.data);
+        setEditForm({
+          medicalRegistrationNumber: res.data.medicalRegistrationNumber || '',
+          stateMedicalCouncil: res.data.stateMedicalCouncil || 'Maharashtra Medical Council',
+          hospitalName: res.data.hospitalName || '',
+          specialization: res.data.specialization || '',
+        });
+      }
+    } catch (e) {
+      console.warn('Using local doctor status:', e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadStatus();
+  }, []);
+
+  const handleUpdateCredentials = async (e) => {
+    e.preventDefault();
+    if (!editForm.medicalRegistrationNumber || !editForm.stateMedicalCouncil) {
+      setFeedback({
+        type: 'error',
+        message: 'Medical Registration Number and State Medical Council are required.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    setFeedback({ type: '', message: '' });
+    try {
+      const res = await doctorService.submitCredentials(editForm);
+      if (res?.success) {
+        setFeedback({
+          type: 'success',
+          message: 'Credentials submitted! Status has been updated to pending manual administrator review.',
+        });
+        setShowEditCredentials(false);
+        loadStatus();
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'error',
+        message: err.message || 'Failed to submit credentials.',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isApproved = statusInfo.doctorVerificationStatus === 'approved';
+  const isPending = statusInfo.doctorVerificationStatus === 'pending';
+  const isRejected = statusInfo.doctorVerificationStatus === 'rejected';
 
   return (
     <div className="max-w-xl mx-auto space-y-5 pb-20 px-2 sm:px-0">
       {/* 1. Doctor Profile Header */}
       <Card className="p-4 sm:p-5 border border-slate-200">
-        <div className="flex items-center gap-3.5">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
-            <Stethoscope className="w-8 h-8" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">
-                {doctorData.fullName}
-              </h1>
-              <Badge variant="green" size="sm" icon={ShieldCheck}>
-                Verified MD
-              </Badge>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3.5">
+            <div
+              className={`w-14 h-14 rounded-2xl text-white flex items-center justify-center shadow-md shrink-0 ${
+                isApproved
+                  ? 'bg-emerald-600 shadow-emerald-600/20'
+                  : isRejected
+                  ? 'bg-rose-600 shadow-rose-600/20'
+                  : 'bg-amber-600 shadow-amber-600/20'
+              }`}
+            >
+              <Stethoscope className="w-8 h-8" />
             </div>
-            <p className="text-xs font-semibold text-slate-600 font-mono mt-0.5">
-              Reg. No: <span className="text-emerald-700 font-bold">{doctorData.medicalRegistrationNumber}</span>
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
-              <Building2 className="w-3.5 h-3.5 text-slate-400" />
-              <span>{doctorData.specialization} • {doctorData.hospitalName}</span>
-            </p>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">
+                  {doctorData.fullName}
+                </h1>
+                <Badge
+                  variant={isApproved ? 'green' : isRejected ? 'red' : 'amber'}
+                  size="sm"
+                  icon={isApproved ? ShieldCheck : ShieldAlert}
+                >
+                  {isApproved ? 'Verified MD' : isRejected ? 'Rejected' : 'Pending Review'}
+                </Badge>
+              </div>
+              <p className="text-xs font-semibold text-slate-600 font-mono mt-0.5">
+                Reg: <span className="font-bold text-slate-900">{statusInfo.medicalRegistrationNumber}</span>
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                <span>{statusInfo.specialization} • {statusInfo.hospitalName}</span>
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowEditCredentials(!showEditCredentials)}
+            className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors shrink-0"
+            title="Update Credentials"
+          >
+            <Edit3 className="w-4 h-4" />
+          </button>
         </div>
       </Card>
 
-      {/* 2. QR Scan Quick Trigger Action matching Screenshot 2 */}
-      <Card className="p-5 border-2 border-emerald-200 bg-gradient-to-br from-emerald-50/50 via-white to-sky-50/30">
+      {/* Notification Banner */}
+      {feedback.message && (
+        <Card
+          className={`p-3.5 border ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50/90 text-emerald-900'
+              : 'border-rose-200 bg-rose-50/90 text-rose-900'
+          } flex items-start gap-2.5`}
+        >
+          {feedback.type === 'success' ? (
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+          ) : (
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+          )}
+          <div className="text-xs">
+            <p className="font-bold">{feedback.type === 'success' ? 'Submitted' : 'Error'}</p>
+            <p className="mt-0.5">{feedback.message}</p>
+          </div>
+        </Card>
+      )}
+
+      {/* 2. Verification Status Alerts & Demo Review Notice */}
+      {isPending && (
+        <Card className="p-4 border-2 border-amber-200 bg-amber-50/80 space-y-2">
+          <div className="flex items-start gap-3">
+            <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5 animate-pulse" />
+            <div className="text-xs space-y-1">
+              <h4 className="font-bold text-amber-950">
+                Doctor Credential Verification: Pending Manual Demo Review
+              </h4>
+              <p className="text-amber-900 leading-relaxed">
+                Your medical registration number (<strong>{statusInfo.medicalRegistrationNumber}</strong>) and council (<strong>{statusInfo.stateMedicalCouncil}</strong>) have been submitted. Access to full clinical patient records is locked until approved by the hospital administrator.
+              </p>
+              <div className="pt-1.5 flex items-center gap-2">
+                <Link
+                  to="/admin/doctor-review"
+                  className="inline-flex items-center gap-1 font-bold text-amber-900 underline hover:text-amber-950"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Open Admin Review Portal to Approve (Demo Mode)
+                </Link>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {isRejected && (
+        <Card className="p-4 border-2 border-rose-200 bg-rose-50/80 space-y-2">
+          <div className="flex items-start gap-3">
+            <XCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+            <div className="text-xs space-y-1">
+              <h4 className="font-bold text-rose-950">
+                Verification Application Rejected
+              </h4>
+              <p className="text-rose-900 leading-relaxed">
+                Reason: {statusInfo.verificationRejectionReason || 'Credentials could not be verified with the State Medical Council.'}
+              </p>
+              <div className="pt-1">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setShowEditCredentials(true)}
+                  className="bg-rose-600 hover:bg-rose-700"
+                >
+                  Re-submit Updated Credentials
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Edit Credentials Form Dropdown */}
+      {showEditCredentials && (
+        <Card className="p-4 border-2 border-lifelink-200 bg-white space-y-3 shadow-md">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              Submit Medical Council Credentials
+            </h3>
+            <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono">
+              Demo Review
+            </span>
+          </div>
+
+          <form onSubmit={handleUpdateCredentials} className="space-y-3">
+            <Input
+              label="Medical Registration Number (MCI / State)"
+              placeholder="e.g. MMC-2018-884920"
+              value={editForm.medicalRegistrationNumber}
+              onChange={(e) =>
+                setEditForm({ ...editForm, medicalRegistrationNumber: e.target.value })
+              }
+              required
+            />
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                State Medical Council
+              </label>
+              <select
+                value={editForm.stateMedicalCouncil}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, stateMedicalCouncil: e.target.value })
+                }
+                className="w-full rounded-xl border border-slate-300 p-2.5 text-xs font-medium focus:ring-2 focus:ring-lifelink-500 focus:outline-none bg-white"
+              >
+                <option value="Maharashtra Medical Council">Maharashtra Medical Council</option>
+                <option value="Karnataka Medical Council">Karnataka Medical Council</option>
+                <option value="Delhi Medical Council">Delhi Medical Council</option>
+                <option value="Tamil Nadu Medical Council">Tamil Nadu Medical Council</option>
+                <option value="Medical Council of India (NMC)">Medical Council of India (NMC)</option>
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <Input
+                label="Hospital / Clinic Name"
+                placeholder="e.g. Ruby Hall Clinic"
+                value={editForm.hospitalName}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, hospitalName: e.target.value })
+                }
+              />
+              <Input
+                label="Specialization"
+                placeholder="e.g. Emergency Medicine"
+                value={editForm.specialization}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, specialization: e.target.value })
+                }
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={() => setShowEditCredentials(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                type="submit"
+                disabled={submitting}
+                icon={submitting ? Loader2 : CheckCircle2}
+              >
+                {submitting ? 'Submitting...' : 'Submit for Review'}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {/* 3. Emergency QR Scan Quick Action */}
+      <Card
+        className={`p-5 border-2 ${
+          isApproved
+            ? 'border-emerald-200 bg-gradient-to-br from-emerald-50/50 via-white to-sky-50/30'
+            : 'border-slate-200 bg-slate-50 opacity-90'
+        }`}
+      >
         <div className="flex items-center justify-between gap-4">
           <div className="space-y-1">
-            <Badge variant="green" size="sm" icon={ScanLine}>
-              Emergency Ready
+            <Badge
+              variant={isApproved ? 'green' : 'amber'}
+              size="sm"
+              icon={isApproved ? ScanLine : Lock}
+            >
+              {isApproved ? 'Emergency Clinical Ready' : 'Scanner Locked (Pending Approval)'}
             </Badge>
             <h2 className="text-base font-bold text-slate-900">
               Scan Patient Emergency QR
             </h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Retrieve full verified medical records and log secure audit trail entry.
+              {isApproved
+                ? 'Retrieve complete verified medical records and log secure access audit entry.'
+                : 'Physician scanning requires approved verification status by hospital admin.'}
             </p>
           </div>
 
           <div
-            onClick={() => navigate('/scan')}
-            className="w-16 h-16 bg-white p-2 rounded-2xl border border-emerald-200 shadow-md flex items-center justify-center cursor-pointer hover:scale-105 transition-transform shrink-0"
+            onClick={() => isApproved && navigate('/scan')}
+            className={`w-16 h-16 bg-white p-2 rounded-2xl border shadow-md flex items-center justify-center shrink-0 ${
+              isApproved
+                ? 'border-emerald-200 cursor-pointer hover:scale-105 transition-transform'
+                : 'border-slate-200 opacity-60 cursor-not-allowed'
+            }`}
           >
-            <ScanLine className="w-9 h-9 text-emerald-600" />
+            {isApproved ? (
+              <ScanLine className="w-9 h-9 text-emerald-600" />
+            ) : (
+              <Lock className="w-8 h-8 text-slate-400" />
+            )}
           </div>
         </div>
 
-        <div className="mt-4 pt-3 border-t border-emerald-100">
+        <div className="mt-4 pt-3 border-t border-slate-200">
           <Button
-            variant="primary"
+            variant={isApproved ? 'primary' : 'outline'}
             size="md"
             fullWidth
-            icon={ScanLine}
+            icon={isApproved ? ScanLine : Lock}
+            disabled={!isApproved}
             onClick={() => navigate('/scan')}
-            className="bg-emerald-600 hover:bg-emerald-700"
+            className={isApproved ? 'bg-emerald-600 hover:bg-emerald-700' : ''}
           >
-            Launch Emergency QR Scanner
+            {isApproved
+              ? 'Launch Emergency QR Scanner'
+              : 'Scanner Locked (Approval Required)'}
           </Button>
         </div>
       </Card>
 
-      {/* 3. Doctor Verification Checklist matching Screenshot 2 Panel 2 */}
+      {/* 4. Doctor Verification Checklist */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-            Doctor Verification Status
+            Doctor Verification Checklist
           </h3>
-          <Badge variant="green" size="sm" icon={CheckCircle2}>
-            All Verified
+          <Badge
+            variant={isApproved ? 'green' : isRejected ? 'red' : 'amber'}
+            size="sm"
+            icon={isApproved ? CheckCircle2 : Clock}
+          >
+            {isApproved ? 'All Verified' : isRejected ? 'Rejected' : 'Review in Progress'}
           </Badge>
         </div>
 
@@ -109,15 +405,29 @@ export const DoctorDashboard = () => {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-800">
-                  {checklist.medicalRegistration.label}
+                  Medical Registration & State Council
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  MCV / State Medical Council Verification
+                  {statusInfo.stateMedicalCouncil || 'Maharashtra Medical Council'}
                 </p>
               </div>
             </div>
-            <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+            <span
+              className={`flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg border ${
+                isApproved
+                  ? 'text-emerald-600 bg-emerald-50 border-emerald-100'
+                  : 'text-amber-700 bg-amber-50 border-amber-200'
+              }`}
+            >
+              {isApproved ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+                </>
+              ) : (
+                <>
+                  <Clock className="w-3.5 h-3.5" /> Submitted
+                </>
+              )}
             </span>
           </div>
 
@@ -125,108 +435,58 @@ export const DoctorDashboard = () => {
           <div className="p-3.5 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-xl bg-blue-50 text-lifelink-600 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-800">
-                  {checklist.governmentIdProof.label}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Government Identity Certificate
-                </p>
-              </div>
-            </div>
-            <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Verified
-            </span>
-          </div>
-
-          {/* Item 3 */}
-          <div className="p-3.5 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 text-lifelink-600 flex items-center justify-center shrink-0">
-                <Mail className="w-4 h-4" />
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-800">
-                  {checklist.professionalEmail.label}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  {doctorData.email}
-                </p>
-              </div>
-            </div>
-            <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Verified
-            </span>
-          </div>
-
-          {/* Item 4 */}
-          <div className="p-3.5 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-blue-50 text-lifelink-600 flex items-center justify-center shrink-0">
                 <Building2 className="w-4 h-4" />
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-800">
-                  {checklist.workplaceVerification.label}
+                  Hospital Affiliation
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  {doctorData.hospitalName}
+                  {statusInfo.hospitalName}
                 </p>
               </div>
             </div>
-            <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+            <span
+              className={`flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg border ${
+                isApproved
+                  ? 'text-emerald-600 bg-emerald-50 border-emerald-100'
+                  : 'text-amber-700 bg-amber-50 border-amber-200'
+              }`}
+            >
+              {isApproved ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+                </>
+              ) : (
+                <>
+                  <Clock className="w-3.5 h-3.5" /> Pending Review
+                </>
+              )}
             </span>
           </div>
         </Card>
-
-        {/* Verification banner matching Screenshot 2 */}
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3 text-emerald-800 text-xs font-semibold">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <span>Verification Successful! Your doctor credentials grant full medical access in emergencies.</span>
-        </div>
       </div>
 
-      {/* 4. Recent Emergency Patient Access Log */}
-      <div className="space-y-2.5">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 px-1">
-          Recent Patient Emergency Scans
-        </h3>
-
-        <Card className="p-4 border border-slate-200">
-          <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
-            onClick={() => navigate('/access-result?role=doctor')}
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-lifelink-600 text-white flex items-center justify-center font-bold text-sm">
-                VK
-              </div>
-              <div>
-                <p className="text-xs font-bold text-slate-900">{patientData.fullName}</p>
-                <p className="text-[11px] text-slate-500 font-mono">
-                  ID: {patientData.lifeLinkId} • Blood: {patientData.medicalProfile.bloodGroupShort}
-                </p>
-                <p className="text-[10px] text-slate-400">Accessed: 10 Aug 2025, 09:47 AM</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Badge variant="green" size="sm">Full Access</Badge>
-              <ChevronRightIcon className="w-4 h-4 text-slate-400" />
-            </div>
+      {/* 5. Demo Admin Portal Link */}
+      <Card className="p-4 border border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-slate-200 flex items-center justify-center text-slate-700 font-bold">
+            <UserCheck className="w-5 h-5" />
           </div>
-        </Card>
-      </div>
+          <div>
+            <p className="text-xs font-bold text-slate-900">Hospital Admin Portal</p>
+            <p className="text-[11px] text-slate-500">Review, approve, or reject doctor credentials</p>
+          </div>
+        </div>
+        <Link
+          to="/admin/doctor-review"
+          className="px-3 py-1.5 rounded-xl bg-slate-900 text-white font-bold text-xs hover:bg-slate-800 transition-colors"
+        >
+          Review Portal
+        </Link>
+      </Card>
     </div>
   );
 };
-
-const ChevronRightIcon = ({ className }) => (
-  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
-  </svg>
-);
 
 export default DoctorDashboard;

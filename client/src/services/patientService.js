@@ -19,6 +19,12 @@ export const patientService = {
   addLabReport: async (reportData) => {
     return api.post('/patient/lab-reports', reportData);
   },
+
+  // Get patient's access audit trail
+  getAuditTrail: async () => {
+    return api.get('/patient/audit-trail');
+  },
 };
 
 export default patientService;
+

@@ -86,6 +86,19 @@ export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
             >
               Paramedic
             </button>
+            <button
+              onClick={() => {
+                switchRole('admin');
+                navigate('/admin/doctor-review');
+              }}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                currentRole === 'admin'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Admin
+            </button>
           </div>
 
           {/* Database & Backend Status indicator */}

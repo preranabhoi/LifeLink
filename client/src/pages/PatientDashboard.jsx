@@ -29,22 +29,31 @@ export const PatientDashboard = () => {
   const navigate = useNavigate();
   const { patientData, updateMedicalProfile } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [liveAuditTrail, setLiveAuditTrail] = useState([]);
 
-  // Fetch latest saved profile from backend on mount
+  // Fetch latest saved profile & audit trail from backend on mount
   useEffect(() => {
     let isMounted = true;
     const fetchLatest = async () => {
       try {
-        const res = await patientService.getProfile();
-        if (isMounted && res?.success && res.data) {
-          const user = res.data.user || {};
-          const med = res.data.medicalProfile || {};
+        const [profileRes, auditRes] = await Promise.allSettled([
+          patientService.getProfile(),
+          patientService.getAuditTrail(),
+        ]);
+
+        if (isMounted && profileRes.status === 'fulfilled' && profileRes.value?.success && profileRes.value.data) {
+          const user = profileRes.value.data.user || {};
+          const med = profileRes.value.data.medicalProfile || {};
           if (med) {
             updateMedicalProfile({
               ...med,
               fullName: user.fullName || patientData.fullName,
             });
           }
+        }
+
+        if (isMounted && auditRes.status === 'fulfilled' && auditRes.value?.success && Array.isArray(auditRes.value.data)) {
+          setLiveAuditTrail(auditRes.value.data);
         }
       } catch (e) {
         // Continue with cached context data smoothly
@@ -58,7 +67,7 @@ export const PatientDashboard = () => {
   }, []);
 
   const medicalProfile = patientData.medicalProfile || {};
-  const auditTrail = patientData.auditTrail || [];
+  const auditTrail = liveAuditTrail.length > 0 ? liveAuditTrail : (patientData.auditTrail || []);
 
   return (
     <div className="max-w-xl mx-auto space-y-5 pb-20 px-2 sm:px-0">

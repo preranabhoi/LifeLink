@@ -72,6 +72,11 @@ const userSchema = new mongoose.Schema(
       trim: true,
       sparse: true,
     },
+    stateMedicalCouncil: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     specialization: {
       type: String,
       trim: true,
@@ -85,6 +90,11 @@ const userSchema = new mongoose.Schema(
       enum: ['pending', 'approved', 'rejected'],
       default: 'pending', // Doctors must start as pending approval (Requirement 9)
     },
+    verificationRejectionReason: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     verifiedAt: {
       type: Date,
       default: null,
@@ -93,6 +103,40 @@ const userSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null,
+    },
+    verificationAuditTrail: {
+      type: [
+        {
+          action: {
+            type: String,
+            enum: ['submitted', 'approved', 'rejected'],
+            required: true,
+          },
+          status: {
+            type: String,
+            enum: ['pending', 'approved', 'rejected'],
+            required: true,
+          },
+          changedBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            default: null,
+          },
+          changedByName: {
+            type: String,
+            default: 'System',
+          },
+          reason: {
+            type: String,
+            default: '',
+          },
+          timestamp: {
+            type: Date,
+            default: Date.now,
+          },
+        },
+      ],
+      default: [],
     },
 
     // Paramedic-specific fields
