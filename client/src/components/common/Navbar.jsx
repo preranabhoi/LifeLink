@@ -5,19 +5,20 @@ import {
   User,
   Stethoscope,
   Ambulance,
+  Database,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react';
-import Badge from './Badge';
 import { useAuth } from '../../context/AuthContext';
 
 export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { currentRole, currentUser, switchRole, isAuthenticated } = useAuth();
+  const { currentRole, switchRole } = useAuth();
 
   const isLockScreen = location.search.includes('lockscreen=true');
   if (isLockScreen) return null;
+
+  const isDbConnected = serverStatus?.db?.isConnected;
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
@@ -43,7 +44,7 @@ export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
         </Link>
 
         {/* Center / Right controls: Active Persona + Status */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {/* Active Persona Pill */}
           <div className="hidden sm:flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-semibold">
             <button
@@ -87,13 +88,14 @@ export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
             </button>
           </div>
 
-          {/* Backend Status indicator */}
+          {/* Database & Backend Status indicator */}
           <button
             onClick={onRefreshHealth}
             disabled={isCheckingHealth}
-            title="Backend API Status"
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors"
+            title="Click to re-probe backend API & MongoDB status"
+            className="flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors"
           >
+            {/* API dot */}
             <span
               className={`w-2 h-2 rounded-full ${
                 serverStatus?.status === 'online'
@@ -103,12 +105,21 @@ export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
                   : 'bg-rose-500'
               }`}
             />
+            <span className="text-[11px] text-slate-700">
+              {serverStatus?.status === 'online' ? 'API: Live' : 'API: Offline'}
+            </span>
+
+            {/* DB indicator */}
+            <span className="text-slate-300">|</span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isDbConnected
+                  ? 'bg-emerald-500'
+                  : 'bg-amber-400'
+              }`}
+            />
             <span className="text-[11px] text-slate-700 hidden sm:inline">
-              {serverStatus?.status === 'online'
-                ? 'API Live'
-                : serverStatus?.status === 'checking'
-                ? 'Connecting'
-                : 'Offline'}
+              {isDbConnected ? 'DB: Connected' : 'DB: Decoupled'}
             </span>
           </button>
         </div>

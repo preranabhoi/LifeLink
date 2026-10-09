@@ -2,19 +2,48 @@ import React, { useState, useEffect } from 'react';
 import Navbar from '../common/Navbar';
 import BottomNav from '../common/BottomNav';
 import Footer from '../common/Footer';
-import { checkHealth } from '../../services/api';
+import { checkHealth, checkDatabaseHealth } from '../../services/api';
 
 export const AppLayout = ({ children, hideFooter = false }) => {
-  const [serverStatus, setServerStatus] = useState({ status: 'checking', data: null });
+  const [serverStatus, setServerStatus] = useState({
+    status: 'checking',
+    data: null,
+    db: null,
+  });
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
 
   const fetchHealth = async () => {
     setIsCheckingHealth(true);
     try {
-      const res = await checkHealth();
-      setServerStatus({ status: 'online', data: res.data });
+      const [healthRes, dbRes] = await Promise.allSettled([
+        checkHealth(),
+        checkDatabaseHealth(),
+      ]);
+
+      const healthData = healthRes.status === 'fulfilled' ? healthRes.value.data : null;
+      const dbData = dbRes.status === 'fulfilled' ? dbRes.value.data : null;
+
+      if (healthData) {
+        setServerStatus({
+          status: 'online',
+          data: healthData,
+          db: dbData,
+        });
+      } else {
+        setServerStatus({
+          status: 'offline',
+          data: null,
+          db: null,
+          error: healthRes.reason?.message || 'Server unreachable',
+        });
+      }
     } catch (err) {
-      setServerStatus({ status: 'offline', data: null, error: err.message });
+      setServerStatus({
+        status: 'offline',
+        data: null,
+        db: null,
+        error: err.message,
+      });
     } finally {
       setIsCheckingHealth(false);
     }

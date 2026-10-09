@@ -9,59 +9,42 @@
 
 ---
 
-## 📋 Overview & Problem Solved
+## 📋 Overview & Architecture
 
-In critical medical emergencies, unconscious or traumatized patients often cannot communicate vital medical history (allergies, chronic conditions, blood group, current medications, emergency contacts).
-
-**LifeLink** solves this with a two-sided secure emergency ecosystem:
-1. **Patient Journey:** Easy registration, verified demographic profiles, emergency medical card configuration, and one-tap lock-screen QR generation.
-2. **First Responder / Doctor Journey:** Emergency scanning interface, credential verification, instant access to critical life-saving information, and full audit trail logging.
-
----
-
-## 🏗️ Project Architecture (Monorepo)
+LifeLink provides an emergency healthcare infrastructure with a two-sided ecosystem:
+1. **Patient Journey:** Registration, demographic profiles, emergency medical card configuration, and one-tap lock-screen QR generation.
+2. **First Responder / Doctor Journey:** Emergency scanning interface, credential verification, instant access to critical life-saving information, and full immutable audit trail logging.
 
 ```text
 LifeLink/
-├── client/                     # React + Vite Frontend
+├── client/                     # React 18 + Vite Frontend
 │   ├── public/                 # Static assets & favicons
 │   ├── src/
-│   │   ├── assets/             # Brand logos & icons
-│   │   ├── components/         # Reusable UI components
-│   │   │   ├── common/         # Buttons, Badges, Cards, Navbar, Footer
-│   │   │   └── layout/         # AppLayout, MobileFrame (Android Mockup)
-│   │   ├── context/            # AuthContext & state providers
-│   │   ├── hooks/              # Custom React hooks
-│   │   ├── pages/              # Routed pages (Home, NotFound)
-│   │   ├── routes/             # AppRoutes configuration
-│   │   ├── services/           # API services & health checks
-│   │   ├── utils/              # Client helpers & constants
-│   │   ├── App.jsx             # Root React application
-│   │   ├── index.css           # Tailwind CSS directives & theme
-│   │   └── main.jsx            # Application entry point
-│   ├── .env.example            # Client environment variable template
-│   ├── index.html              # HTML entry point
-│   ├── package.json            # Client dependencies & scripts
-│   ├── postcss.config.js       # PostCSS config
-│   ├── tailwind.config.js      # Tailwind CSS brand color config
-│   └── vite.config.js          # Vite config with /api proxy
+│   │   ├── components/         # Reusable UI (Buttons, Badges, Cards, Navbar, BottomNav)
+│   │   ├── context/            # AuthContext & persona state
+│   │   ├── data/               # Simulated clinical mock records
+│   │   ├── pages/              # 9 routed screens matching designs
+│   │   ├── routes/             # AppRoutes router definitions
+│   │   ├── services/           # API helper client with /health and /health/db probes
+│   │   └── App.jsx             # Main application wrapper
+│   └── package.json
 │
-├── server/                     # Node.js + Express Backend
+├── server/                     # Node.js + Express + Mongoose Backend
 │   ├── src/
-│   │   ├── config/             # DB & Environment configs (db.js, env.js)
-│   │   ├── controllers/        # Request handlers (healthController.js)
-│   │   ├── middleware/         # Auth, Error & 404 middlewares
-│   │   ├── models/             # Mongoose schemas (User.js, EmergencyProfile.js)
-│   │   ├── routes/             # Modular API routes (healthRoutes.js, index.js)
-│   │   ├── utils/              # Standardized API response helpers
-│   │   └── server.js           # Express app & listener
-│   ├── .env.example            # Server environment variable template
-│   └── package.json            # Server dependencies & scripts
+│   │   ├── config/             # env.js (Environment variables), db.js (MongoDB Atlas)
+│   │   ├── controllers/        # healthController.js (System & DB health checks)
+│   │   ├── middleware/         # errorHandler, notFoundHandler, rateLimiter, validateRequest
+│   │   ├── models/             # User.js, EmergencyProfile.js
+│   │   ├── routes/             # healthRoutes.js, index.js
+│   │   ├── utils/              # response.js (Standardized JSON responses)
+│   │   └── server.js           # Express app, CORS, rate limits, body limits
+│   ├── test/                   # health.test.js (Automated integration test)
+│   └── package.json
 │
-├── .env.example                # Root master environment variable template
-├── .gitignore                  # Git ignore rules for node_modules & secrets
-├── package.json                # Root package with monorepo scripts
-└── README.md                   # Project documentation & Windows setup guide
+├── .env.example                # Root environment template
+├── .gitignore                  # Git rules
+├── package.json                # Monorepo scripts
+└── README.md                   # Documentation & Windows setup guide
 ```
 
 ---
@@ -69,46 +52,37 @@ LifeLink/
 ## 🚀 Quick Setup Instructions (Windows Users)
 
 ### 1. Prerequisites
-- **Node.js**: v18+ or v20+ recommended (Test via `node -v` in PowerShell)
-- **Git**: Installed (Test via `git --version`)
-- **MongoDB**: MongoDB Atlas free cluster connection URI or local MongoDB
+- **Node.js**: v18+ or v20+ (`node -v`)
+- **MongoDB Atlas Account**: Connection URI string
 
-### 2. Clone & Install Dependencies
-
-Open **PowerShell** or **Command Prompt** in your project directory:
+### 2. Install All Dependencies
 
 ```powershell
-# 1. Install all dependencies across Root, Server, and Client in one step:
 npm run install:all
-```
-
-*(Alternatively, install manually in each folder):*
-```powershell
-npm install
-cd server; npm install; cd ..
-cd client; npm install; cd ..
 ```
 
 ---
 
-### 3. Configure Environment Variables
+### 3. Environment Configuration
 
-Create `.env` files from the provided templates:
-
-#### Option A: Server Environment Setup
-Create `server/.env` with:
+#### Server Setup (`server/.env`)
+Copy `server/.env.example` to `server/.env`:
 ```env
 PORT=5000
 NODE_ENV=development
 CLIENT_URL=http://localhost:5173
+BODY_LIMIT=1mb
+
+# MongoDB Atlas Connection String (Replace <username> and <password>)
 MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/lifelink_db?retryWrites=true&w=majority
-JWT_SECRET=lifelink_dev_secret_key_change_in_production
+
+# Authentication
+JWT_SECRET=your_jwt_secret_key_change_in_production_min_32_chars
 JWT_EXPIRES_IN=7d
 ```
-> *Note: If MongoDB URI is not configured yet, the server will start in decoupled mode for development and health probes.*
 
-#### Option B: Client Environment Setup
-Create `client/.env` with:
+#### Client Setup (`client/.env`)
+Copy `client/.env.example` to `client/.env`:
 ```env
 VITE_API_BASE_URL=http://localhost:5000/api
 VITE_APP_NAME=LifeLink
@@ -117,59 +91,45 @@ VITE_APP_TAGLINE=Instant Access. Better Outcomes.
 
 ---
 
-### 4. Running the Application
+## 🩺 Backend Diagnostics & Endpoints
 
-You have multiple convenient ways to run the project on Windows:
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/health` | `GET` | System health check (uptime, memory, service status, environment) |
+| `/api/health/db` | `GET` | Sanitized database connection status, cluster info, and ping probe latency |
+| `/` | `GET` | Root API metadata and documentation overview |
 
-#### Method 1: Run Both Client & Server Concurrently (Recommended)
+---
+
+## 🧪 Running Integration Tests
+
+To run the automated backend health and database connection test:
+```powershell
+npm test --prefix server
+```
+
+---
+
+## 💻 Running the Application
+
+Run both frontend and backend concurrently:
 ```powershell
 npm run dev
 ```
 
-#### Method 2: Run Client and Server in Separate Terminals
-
-**Terminal 1 (Backend Server):**
-```powershell
-npm run dev:server
-# Server will run on: http://localhost:5000
-# Health Check Endpoint: http://localhost:5000/api/health
-```
-
-**Terminal 2 (Frontend Client):**
-```powershell
-npm run dev:client
-# Frontend will run on: http://localhost:5173
-```
+Or run separately:
+- **Backend**: `npm run dev:server` (Available at `http://localhost:5000`)
+- **Frontend**: `npm run dev:client` (Available at `http://localhost:5173`)
 
 ---
 
-## 🩺 Verifying the Foundation Stage
+## 🔒 Security & Privacy Rules
 
-1. Open your browser and navigate to: **`http://localhost:5173`**
-2. You will see the **LifeLink Foundation Dashboard** with:
-   - Live backend health-check monitor
-   - Server uptime, API port, and database connectivity status
-   - Interactive Android phone preview frame
-   - Team LifeSync identity branding
-3. Check the direct API health endpoint at: **`http://localhost:5000/api/health`**
-
----
-
-## 🔒 Security & Verification Notice
-
-In compliance with project safety guidelines and data privacy principles:
-- **No secrets or credentials** are committed to the codebase.
-- **Identity Verification Notice:** This prototype utilizes simulated/mock verification flows. Real UIDAI/Aadhaar production verification is neither implemented nor claimed as verified.
-
----
-
-## 🗺️ Project Roadmap (Subsequent Stages)
-
-- [x] **Stage 1 (Current):** Monorepo foundation, React 18 / Vite setup, Express backend, modular architecture, health monitoring, Android preview container.
-- [ ] **Stage 2:** Patient registration, authentication (JWT + bcrypt), profile management, and mock identity verification.
-- [ ] **Stage 3:** QR Code generation engine (`qrcode`), dynamic lock-screen QR card view, doctor registration and medical credential verification.
-- [ ] **Stage 4:** Emergency QR scanner integration (`html5-qrcode`), role-based access control (Doctor Full Access vs Paramedic Emergency Summary), and immutable audit trail logging.
-- [ ] **Stage 5:** Capacitor Android wrapping, local offline caching, and final deployment optimization.
+- **Zero Credentials Exposure:** Sensitive credentials and full connection strings are masked from all diagnostic payloads and client endpoints.
+- **Rate Limiting:** General API requests capped at 200 req/15min; sensitive routes capped at 30 req/15min.
+- **Request Size Limiting:** Body payload limits enforced at `1mb`.
+- **Sensitive Data Safety:** Passwords, tokens, Aadhaar numbers, and patient records are never logged in console outputs.
+- **Simulation Disclaimer:** All identity and medical verification flows are demonstrated with mock schemas for safe prototype evaluation.
 
 ---
 
