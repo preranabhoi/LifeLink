@@ -4,6 +4,7 @@ import {
   updatePatientMedicalProfile,
   addLabReportRecord,
   getPatientAuditTrail,
+  completeDemoIdentityVerification,
 } from '../controllers/patientController.js';
 import { protect, requireRole } from '../middleware/authMiddleware.js';
 
@@ -16,7 +17,7 @@ router.use(protect);
  * @route   GET /api/patient/profile
  * @desc    Get logged in patient's profile and medical records
  */
-router.get('/profile', requireRole('patient', 'admin'), getPatientProfile);
+router.get('/profile', requireRole('patient', 'admin', 'doctor', 'paramedic'), getPatientProfile);
 
 /**
  * @route   PUT /api/patient/profile
@@ -42,5 +43,16 @@ router.post('/lab-reports', requireRole('patient', 'admin'), addLabReportRecord)
  */
 router.get('/audit-trail', requireRole('patient', 'admin'), getPatientAuditTrail);
 
+/**
+ * @route   POST /api/patient/demo-identity-verify
+ * @desc    Complete safe demo identity confirmation (Prototype Demo Only — Not verified by UIDAI)
+ */
+router.post(
+  '/demo-identity-verify',
+  requireRole('patient', 'doctor', 'paramedic', 'admin'),
+  completeDemoIdentityVerification
+);
+
 export default router;
+
 

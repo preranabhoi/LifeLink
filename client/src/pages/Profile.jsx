@@ -17,17 +17,20 @@ import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import PageHeader from '../components/common/PageHeader';
 import Modal from '../components/common/Modal';
+import DemoIdentityVerificationCard from '../components/common/DemoIdentityVerificationCard';
 import { useAuth } from '../context/AuthContext';
 
 export const Profile = () => {
   const navigate = useNavigate();
-  const { currentRole, currentUser, switchRole, logout } = useAuth();
+  const { currentRole, currentUser, switchRole, logout, updateIdentityVerificationStatus } = useAuth();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
+
+  const identityStatus = currentUser.identityVerificationStatus || 'not_started';
 
   return (
     <div className="max-w-xl mx-auto space-y-5 pb-20 px-2 sm:px-0">
@@ -51,7 +54,7 @@ export const Profile = () => {
           </div>
 
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-bold text-slate-900 truncate">
                 {currentUser.fullName}
               </h2>
@@ -68,6 +71,22 @@ export const Profile = () => {
               >
                 {currentRole.toUpperCase()}
               </Badge>
+              <Badge
+                variant={
+                  identityStatus === 'demo_verified'
+                    ? 'green'
+                    : identityStatus === 'pending_review'
+                    ? 'blue'
+                    : 'amber'
+                }
+                size="sm"
+              >
+                {identityStatus === 'demo_verified'
+                  ? 'Identity: Demo Verified (Prototype)'
+                  : identityStatus === 'pending_review'
+                  ? 'Identity: Pending Review'
+                  : 'Identity: Not Started'}
+              </Badge>
             </div>
             <p className="text-xs font-semibold text-slate-500 font-mono mt-0.5">
               ID: {currentUser.lifeLinkId || currentUser.badgeNumber || currentUser.medicalRegistrationNumber}
@@ -79,6 +98,12 @@ export const Profile = () => {
           </div>
         </div>
       </Card>
+
+      {/* Demo Identity Verification Card (Compliance & Verification Flow) */}
+      <DemoIdentityVerificationCard
+        user={currentUser}
+        onStatusUpdated={(newStatus) => updateIdentityVerificationStatus(newStatus)}
+      />
 
       {/* Switch Persona / Role for Instant Testing */}
       <div className="space-y-2.5">

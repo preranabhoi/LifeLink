@@ -150,10 +150,27 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // Identity Verification (Simulated prototype flag - never claimed as true Aadhaar verification)
+    // Identity Verification (Compliance: Prototype demo only — never claim official UIDAI/Aadhaar verification)
+    identityVerificationStatus: {
+      type: String,
+      enum: ['not_started', 'pending_review', 'demo_verified'],
+      default: 'not_started',
+    },
+    isOfficialAadhaarVerified: {
+      type: Boolean,
+      default: false, // Strictly false: LifeLink has no active UIDAI integration
+    },
+    identityVerificationDisclaimer: {
+      type: String,
+      default: 'Demo verification only — not verified by UIDAI.',
+    },
+    demoVerificationCompletedAt: {
+      type: Date,
+      default: null,
+    },
     isIdentityVerified: {
       type: Boolean,
-      default: false, // Requirement 11: Logged-in user is NOT treated as identity-verified
+      default: false,
     },
     verificationMethod: {
       type: String,

@@ -79,12 +79,18 @@ export const PatientDashboard = () => {
               <User className="w-8 h-8" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
                   {patientData.fullName}
                 </h1>
-                <Badge variant="green" size="sm" icon={ShieldCheck}>
-                  Verified
+                <Badge
+                  variant={patientData.identityVerificationStatus === 'demo_verified' ? 'green' : 'amber'}
+                  size="sm"
+                  icon={ShieldCheck}
+                >
+                  {patientData.identityVerificationStatus === 'demo_verified'
+                    ? 'Demo Verified (Prototype)'
+                    : 'Demo: Not Verified'}
                 </Badge>
               </div>
               <p className="text-xs font-semibold text-slate-500 font-mono mt-0.5">
@@ -92,6 +98,7 @@ export const PatientDashboard = () => {
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
                 Age: {patientData.age || 26} • {patientData.gender || 'Female'}
+                <span className="text-slate-400 ml-1.5">• Demo verification only (Not verified by UIDAI)</span>
               </p>
             </div>
           </div>

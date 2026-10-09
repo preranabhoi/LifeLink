@@ -143,6 +143,23 @@ export const AuthProvider = ({ children }) => {
     }));
   };
 
+  // Update identity verification status
+  const updateIdentityVerificationStatus = (newStatus = 'demo_verified') => {
+    const updated = {
+      identityVerificationStatus: newStatus,
+      isOfficialAadhaarVerified: false,
+      identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+      demoVerificationCompletedAt: new Date().toISOString(),
+    };
+
+    setPatientData((prev) => ({ ...prev, ...updated }));
+    if (currentRole === 'doctor') {
+      setDoctorData((prev) => ({ ...prev, ...updated }));
+    } else if (currentRole === 'paramedic') {
+      setParamedicData((prev) => ({ ...prev, ...updated }));
+    }
+  };
+
   // Get active user based on role
   const currentUser =
     currentRole === 'doctor'
@@ -167,6 +184,7 @@ export const AuthProvider = ({ children }) => {
         logout,
         updateMedicalProfile,
         logAuditAccess,
+        updateIdentityVerificationStatus,
       }}
     >
       {children}

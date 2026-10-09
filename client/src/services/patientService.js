@@ -24,7 +24,13 @@ export const patientService = {
   getAuditTrail: async () => {
     return api.get('/patient/audit-trail');
   },
+
+  // Complete safe demo identity verification (Prototype only — not verified by UIDAI)
+  verifyDemoIdentity: async () => {
+    return api.post('/patient/demo-identity-verify', {});
+  },
 };
 
 export default patientService;
+
 

@@ -121,12 +121,18 @@ export const AccessResult = () => {
             <User className="w-8 h-8" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-extrabold text-slate-900 tracking-tight">
                 {patient.fullName}
               </h2>
-              <Badge variant="green" size="sm" icon={ShieldCheck}>
-                Verified
+              <Badge
+                variant={patient.identityVerificationStatus === 'demo_verified' ? 'green' : 'blue'}
+                size="sm"
+                icon={ShieldCheck}
+              >
+                {patient.identityVerificationStatus === 'demo_verified'
+                  ? 'Identity: Demo Verified (Prototype)'
+                  : 'Identity: Prototype Record'}
               </Badge>
             </div>
             <p className="text-xs font-semibold text-slate-500 font-mono mt-0.5">
@@ -134,6 +140,7 @@ export const AccessResult = () => {
             </p>
             <p className="text-[11px] text-slate-500 mt-0.5">
               Age: {patient.age} • {patient.gender}
+              <span className="text-slate-400 ml-1.5">• Demo verification only (Not verified by UIDAI)</span>
             </p>
           </div>
         </div>

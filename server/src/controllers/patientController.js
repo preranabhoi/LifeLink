@@ -132,6 +132,9 @@ export const updatePatientMedicalProfile = async (req, res) => {
       fullName: fullName || req.user.fullName,
       dateOfBirth: dateOfBirth || req.user.dateOfBirth,
       gender: gender || req.user.gender,
+      identityVerificationStatus: req.user.identityVerificationStatus || 'not_started',
+      isOfficialAadhaarVerified: false,
+      identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
     };
 
     const updatedProfile = {
@@ -316,5 +319,55 @@ export const addLabReportRecord = async (req, res) => {
     throw err;
   }
 };
+
+/**
+ * @desc    Complete Safe Demo Identity Confirmation (Compliance: Prototype demo only)
+ * @route   POST /api/patient/demo-identity-verify
+ * @access  Private (Patient / User)
+ */
+export const completeDemoIdentityVerification = async (req, res) => {
+  const userId = req.user._id || req.user.id;
+
+  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    return sendSuccess(
+      res,
+      {
+        identityVerificationStatus: 'demo_verified',
+        isOfficialAadhaarVerified: false,
+        identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+        verificationMethod: 'demo_simulation',
+        demoVerificationCompletedAt: new Date().toISOString(),
+      },
+      'Demo identity verification completed. (Notice: Prototype demo only — not verified by UIDAI).'
+    );
+  }
+
+  try {
+    const user = await User.findById(userId);
+    if (!user) {
+      return sendError(res, 'User record not found.', 404);
+    }
+
+    user.identityVerificationStatus = 'demo_verified';
+    user.isOfficialAadhaarVerified = false; // Strictly false: Compliance rule
+    user.verificationMethod = 'demo_simulation';
+    user.demoVerificationCompletedAt = new Date();
+    await user.save();
+
+    return sendSuccess(
+      res,
+      {
+        user: user.toSafeObject(),
+        identityVerificationStatus: 'demo_verified',
+        isOfficialAadhaarVerified: false,
+        identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+      },
+      'Demo identity verification completed successfully. (Prototype Demo Only — Not verified by UIDAI).'
+    );
+  } catch (err) {
+    throw err;
+  }
+};
+
 
 

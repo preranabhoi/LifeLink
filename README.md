@@ -123,6 +123,40 @@ Or run separately:
 
 ---
 
+## 🔒 Identity Verification & Compliance Architecture
+
+LifeLink incorporates strict privacy and identity verification safety policies:
+
+1. **Honest Identity Statuses:**
+   - `not_started`: Default state for newly registered accounts.
+   - `demo_verified`: In-app prototype demonstration state acknowledging test identity usage.
+   - `pending_review`: Manual review state for doctor/staff credential verification.
+2. **Mandatory UI Disclaimer:**
+   - Prominently displays: `"Demo verification only — not verified by UIDAI."` across all user profiles, access views, and demonstration flows.
+3. **Zero Sensitive PII Collection:**
+   - Real 12-digit Aadhaar numbers, biometric data, Aadhaar OTPs, and government identity document uploads are **never** requested, collected, or stored in this demonstration system.
+4. **Orthogonal Role Boundaries:**
+   - Completing demo identity verification (`demo_verified`) does **not** grant doctor clinical access (`doctorVerificationStatus: 'approved'`). Doctor medical record access strictly requires hospital administrator manual review.
+
+---
+
+## 🏛️ Requirements for Future Genuine Authorized Verification Integration
+
+To transition from this prototype demonstration to a certified production deployment in India:
+
+1. **UIDAI Authorized User Agency (AUA) / KYC User Agency (KUA) Partnership:**
+   - Procure official licensing or integrate via a CERT-In certified ASA/KUA partner (e.g., NSDL, Protean, Karza/Perfios, Signzy, or Digilocker API gateway).
+   - Implement Aadhaar Paperless Offline e-KYC (XML/ZIP with Share Code) or Virtual ID (VID) authentication to avoid storing raw Aadhaar numbers.
+2. **ABDM (Ayushman Bharat Digital Mission) Compliance:**
+   - Integrate with the National Health Authority (NHA) ABDM Sandbox to create and link ABHA (Ayushman Bharat Health Account) IDs (14 digits) using official OTP or biometric consent.
+   - Adhere to the ABDM Health Information Provider (HIP) and Health Information User (HIU) consent manager specifications.
+3. **Medical Professional Verification:**
+   - Integrate with the National Medical Commission (NMC) Indian Medical Register (IMR) API or state medical council registries to digitally verify physician registration numbers and active practicing licenses.
+4. **Data Protection & Legal Compliance:**
+   - Comply with the Digital Personal Data Protection Act (DPDP Act 2023), ISO 27001, and DISHA (Digital Information Security in Healthcare Act) guidelines, including purpose limitation, consent manager logs, and end-to-end data encryption at rest (AES-256) and in transit (TLS 1.3).
+
+---
+
 ## 🔒 Security & Privacy Rules
 
 - **Zero Credentials Exposure:** Sensitive credentials and full connection strings are masked from all diagnostic payloads and client endpoints.

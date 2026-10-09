@@ -18,6 +18,9 @@ const generateToken = (user) => {
     mobileNumber: user.mobileNumber,
     lifeLinkId: user.lifeLinkId || null,
     doctorVerificationStatus: user.doctorVerificationStatus || 'pending',
+    identityVerificationStatus: user.identityVerificationStatus || 'not_started',
+    isOfficialAadhaarVerified: false,
+    identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
     isIdentityVerified: Boolean(user.isIdentityVerified),
   };
 
@@ -76,6 +79,9 @@ export const registerPatient = async (req, res) => {
       email: cleanEmail,
       role: 'patient',
       lifeLinkId,
+      identityVerificationStatus: 'not_started',
+      isOfficialAadhaarVerified: false,
+      identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
       isIdentityVerified: false,
     };
     const token = generateToken(mockUser);
@@ -114,6 +120,9 @@ export const registerPatient = async (req, res) => {
       lifeLinkId,
       dateOfBirth: dateOfBirth ? dateOfBirth.trim() : undefined,
       gender: gender || 'Prefer not to say',
+      identityVerificationStatus: 'not_started',
+      isOfficialAadhaarVerified: false,
+      identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
       isIdentityVerified: false,
     });
 
@@ -193,6 +202,9 @@ export const registerDoctor = async (req, res) => {
       medicalRegistrationNumber: cleanRegNo,
       stateMedicalCouncil: cleanCouncil,
       doctorVerificationStatus: 'pending',
+      identityVerificationStatus: 'not_started',
+      isOfficialAadhaarVerified: false,
+      identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
       isIdentityVerified: false,
     };
     const token = generateToken(mockDoctor);
@@ -232,6 +244,9 @@ export const registerDoctor = async (req, res) => {
       specialization: specialization ? specialization.trim() : 'General Medicine',
       hospitalName: hospitalName ? hospitalName.trim() : 'Medical Center',
       doctorVerificationStatus: 'pending', // Starts as pending (Requirement 9)
+      identityVerificationStatus: 'not_started',
+      isOfficialAadhaarVerified: false,
+      identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
       isIdentityVerified: false,
       verificationAuditTrail: [
         {
@@ -285,6 +300,9 @@ export const registerParamedic = async (req, res) => {
       mobileNumber: cleanMobile,
       role: 'paramedic',
       badgeNumber: badgeNumber.trim(),
+      identityVerificationStatus: 'not_started',
+      isOfficialAadhaarVerified: false,
+      identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
       isIdentityVerified: false,
     };
     const token = generateToken(mockParamedic);

@@ -15,8 +15,9 @@ export const MOCK_PATIENT = {
   dateOfBirth: '1998-06-12',
   mobileNumber: '+91 98765 43210',
   email: 'vaishnavikale@gmail.com',
-  isVerified: true,
-  verificationMethod: 'Aadhaar Card (Simulated Demo)',
+  identityVerificationStatus: 'demo_verified',
+  isOfficialAadhaarVerified: false,
+  verificationMethod: 'Demo Simulation (Not verified by UIDAI)',
   verificationDate: '2025-08-01',
   
   // Medical Information
