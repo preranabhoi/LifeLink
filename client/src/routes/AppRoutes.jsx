@@ -1,6 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import AppLayout from '../components/layout/AppLayout';
+import ProtectedRoute from './ProtectedRoute';
 import Welcome from '../pages/Welcome';
 import Login from '../pages/Login';
 import PatientDashboard from '../pages/PatientDashboard';
@@ -15,7 +16,7 @@ import NotFound from '../pages/NotFound';
 export const AppRoutes = () => {
   return (
     <Routes>
-      {/* 1. Welcome / Role Selection */}
+      {/* 1. Public Welcome & Portal Selection */}
       <Route
         path="/"
         element={
@@ -33,7 +34,7 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* 2. Login */}
+      {/* 2. Public Login */}
       <Route
         path="/login"
         element={
@@ -43,79 +44,95 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* 3. Patient Journey */}
+      {/* 3. Protected Patient Portal Routes (Requirement 14) */}
       <Route
         path="/patient-dashboard"
         element={
-          <AppLayout>
-            <PatientDashboard />
-          </AppLayout>
+          <ProtectedRoute allowedRoles={['patient', 'admin']}>
+            <AppLayout>
+              <PatientDashboard />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
       <Route
         path="/medical-info"
         element={
-          <AppLayout>
-            <MedicalInfoForm />
-          </AppLayout>
+          <ProtectedRoute allowedRoles={['patient', 'admin']}>
+            <AppLayout>
+              <MedicalInfoForm />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
       <Route
         path="/qr-code"
         element={
-          <AppLayout>
-            <QRScreen />
-          </AppLayout>
+          <ProtectedRoute allowedRoles={['patient', 'admin']}>
+            <AppLayout>
+              <QRScreen />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
-      {/* 4. Doctor Journey */}
+      {/* 4. Protected Doctor Portal Routes (Requirement 14) */}
       <Route
         path="/doctor-dashboard"
         element={
-          <AppLayout>
-            <DoctorDashboard />
-          </AppLayout>
+          <ProtectedRoute allowedRoles={['doctor', 'admin']}>
+            <AppLayout>
+              <DoctorDashboard />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
-      {/* 5. Scanner & Responder Journeys */}
+      {/* 5. Protected Emergency Scanner & Responder Routes (Requirement 14) */}
       <Route
         path="/paramedic-scan"
         element={
-          <AppLayout>
-            <ParamedicScanner />
-          </AppLayout>
+          <ProtectedRoute allowedRoles={['paramedic', 'doctor', 'admin']}>
+            <AppLayout>
+              <ParamedicScanner />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
       <Route
         path="/scan"
         element={
-          <AppLayout>
-            <ParamedicScanner />
-          </AppLayout>
+          <ProtectedRoute allowedRoles={['paramedic', 'doctor', 'admin']}>
+            <AppLayout>
+              <ParamedicScanner />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
       <Route
         path="/access-result"
         element={
-          <AppLayout>
-            <AccessResult />
-          </AppLayout>
+          <ProtectedRoute allowedRoles={['doctor', 'paramedic', 'admin']}>
+            <AppLayout>
+              <AccessResult />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
-      {/* 6. Profile & Settings */}
+      {/* 6. Protected User Profile & Settings */}
       <Route
         path="/profile"
         element={
-          <AppLayout>
-            <Profile />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Profile />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
-      {/* 7. 404 Not Found */}
+      {/* 7. 404 Not Found Fallback */}
       <Route
         path="*"
         element={

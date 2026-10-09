@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
 
 /**
- * User Schema - Supports Patient and Doctor profiles for LifeLink
+ * User Schema - Supports Patient, Doctor, Paramedic, and Admin roles
  */
 const userSchema = new mongoose.Schema(
   {
@@ -9,6 +10,8 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Full name is required'],
       trim: true,
+      minlength: [2, 'Full name must be at least 2 characters long'],
+      maxlength: [100, 'Full name cannot exceed 100 characters'],
     },
     email: {
       type: String,
@@ -16,35 +19,58 @@ const userSchema = new mongoose.Schema(
       lowercase: true,
       unique: true,
       sparse: true,
+      match: [
+        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+        'Please enter a valid email address',
+      ],
     },
     mobileNumber: {
       type: String,
       required: [true, 'Mobile number is required'],
       trim: true,
       unique: true,
+      match: [
+        /^[+]?[0-9\s-]{10,15}$/,
+        'Please enter a valid mobile number (10 to 15 digits)',
+      ],
     },
     password: {
       type: String,
       required: [true, 'Password is required'],
-      minlength: 6,
+      minlength: [6, 'Password must be at least 6 characters long'],
+      select: false, // Never return password in queries by default
     },
     role: {
       type: String,
-      enum: ['patient', 'doctor', 'paramedic', 'admin'],
+      enum: {
+        values: ['patient', 'doctor', 'paramedic', 'admin'],
+        message: '{VALUE} is not a valid LifeLink role',
+      },
       default: 'patient',
     },
+
+    // Patient-specific fields
     lifeLinkId: {
       type: String,
       unique: true,
       sparse: true,
+      trim: true,
     },
     dateOfBirth: {
       type: String,
+      trim: true,
     },
+    gender: {
+      type: String,
+      enum: ['Male', 'Female', 'Other', 'Prefer not to say'],
+      default: 'Prefer not to say',
+    },
+
     // Doctor-specific fields
     medicalRegistrationNumber: {
       type: String,
       trim: true,
+      sparse: true,
     },
     specialization: {
       type: String,
@@ -54,20 +80,81 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
-    // Verification Status (Simulated in future stage - not real Aadhaar integration)
-    isVerified: {
+    doctorVerificationStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending', // Doctors must start as pending approval (Requirement 9)
+    },
+    verifiedAt: {
+      type: Date,
+      default: null,
+    },
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+
+    // Paramedic-specific fields
+    badgeNumber: {
+      type: String,
+      trim: true,
+      sparse: true,
+    },
+    paramedicOrganization: {
+      type: String,
+      trim: true,
+    },
+
+    // Identity Verification (Simulated prototype flag - never claimed as true Aadhaar verification)
+    isIdentityVerified: {
       type: Boolean,
-      default: false,
+      default: false, // Requirement 11: Logged-in user is NOT treated as identity-verified
     },
     verificationMethod: {
       type: String,
-      enum: ['aadhaar_demo', 'pan_demo', 'medical_reg_demo', 'none'],
+      enum: ['none', 'demo_simulation'],
       default: 'none',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
     },
   },
   {
     timestamps: true,
   }
 );
+
+// Pre-save hook: Hash password securely before storing
+userSchema.pre('save', async function (next) {
+  if (!this.isModified('password')) {
+    return next();
+  }
+
+  try {
+    const salt = await bcrypt.genSalt(12);
+    this.password = await bcrypt.hash(this.password, salt);
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Instance method: Verify candidate password against hashed password
+userSchema.methods.comparePassword = async function (candidatePassword) {
+  if (!this.password) {
+    return false;
+  }
+  return bcrypt.compare(candidatePassword, this.password);
+};
+
+// Instance method: Return safe user representation without sensitive fields
+userSchema.methods.toSafeObject = function () {
+  const obj = this.toObject ? this.toObject() : { ...this };
+  delete obj.password;
+  delete obj.__v;
+  return obj;
+};
 
 export const User = mongoose.models.User || mongoose.model('User', userSchema);

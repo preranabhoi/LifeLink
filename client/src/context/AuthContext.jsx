@@ -1,12 +1,24 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { MOCK_PATIENT, MOCK_DOCTOR, MOCK_PARAMEDIC } from '../data/mockData';
+import { authService } from '../services/authService';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  // Current active role: 'patient' | 'doctor' | 'paramedic' | null
+  // Current active role: 'patient' | 'doctor' | 'paramedic' | 'admin'
   const [currentRole, setCurrentRole] = useState(() => {
     return localStorage.getItem('lifelink_active_role') || 'patient';
+  });
+
+  const [token, setToken] = useState(() => {
+    return localStorage.getItem('lifelink_token') || null;
+  });
+
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    return (
+      localStorage.getItem('lifelink_is_authenticated') === 'true' ||
+      Boolean(localStorage.getItem('lifelink_token'))
+    );
   });
 
   const [patientData, setPatientData] = useState(() => {
@@ -16,12 +28,9 @@ export const AuthProvider = ({ children }) => {
 
   const [doctorData, setDoctorData] = useState(MOCK_DOCTOR);
   const [paramedicData, setParamedicData] = useState(MOCK_PARAMEDIC);
+  const [loading, setLoading] = useState(false);
 
-  // Authentication simulation state
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return localStorage.getItem('lifelink_is_authenticated') === 'true';
-  });
-
+  // Sync state to local storage
   useEffect(() => {
     localStorage.setItem('lifelink_active_role', currentRole);
   }, [currentRole]);
@@ -30,6 +39,46 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('lifelink_patient_data', JSON.stringify(patientData));
   }, [patientData]);
 
+  // Real or Simulated Login handler
+  const login = async (role = 'patient', credentials = null) => {
+    setLoading(true);
+
+    // If explicit login credentials provided, attempt backend API login
+    if (credentials?.identifier && credentials?.password) {
+      try {
+        const res = await authService.login(credentials.identifier, credentials.password);
+        if (res?.success && res.data?.token) {
+          const user = res.data.user;
+          const authToken = res.data.token;
+
+          setToken(authToken);
+          localStorage.setItem('lifelink_token', authToken);
+          setCurrentRole(user.role);
+          setIsAuthenticated(true);
+          localStorage.setItem('lifelink_is_authenticated', 'true');
+
+          if (user.role === 'doctor') setDoctorData({ ...MOCK_DOCTOR, ...user });
+          if (user.role === 'paramedic') setParamedicData({ ...MOCK_PARAMEDIC, ...user });
+          if (user.role === 'patient') setPatientData({ ...patientData, ...user });
+
+          setLoading(false);
+          return { success: true, user };
+        }
+      } catch (err) {
+        // If live login failed due to invalid credentials, report error
+        setLoading(false);
+        throw err;
+      }
+    }
+
+    // Demo/Simulated Persona Login (Fast testing mode)
+    setCurrentRole(role);
+    setIsAuthenticated(true);
+    localStorage.setItem('lifelink_is_authenticated', 'true');
+    setLoading(false);
+    return { success: true, role };
+  };
+
   // Switch role helper
   const switchRole = (role) => {
     setCurrentRole(role);
@@ -37,21 +86,16 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('lifelink_is_authenticated', 'true');
   };
 
-  // Login handler
-  const login = (role = 'patient') => {
-    setCurrentRole(role);
-    setIsAuthenticated(true);
-    localStorage.setItem('lifelink_is_authenticated', 'true');
-  };
-
-  // Logout handler
+  // Logout handler (Requirement 6)
   const logout = () => {
+    setToken(null);
     setIsAuthenticated(false);
+    localStorage.removeItem('lifelink_token');
     localStorage.setItem('lifelink_is_authenticated', 'false');
   };
 
   // Update patient medical profile
-  const updateMedicalProfile = (updatedProfile) => {
+  const updateMedicalProfile = async (updatedProfile) => {
     setPatientData((prev) => ({
       ...prev,
       medicalProfile: {
@@ -59,6 +103,15 @@ export const AuthProvider = ({ children }) => {
         ...updatedProfile,
       },
     }));
+
+    // If authenticated with live token, also sync to backend
+    if (token) {
+      try {
+        await authService.updatePatientMedicalProfile(updatedProfile);
+      } catch (err) {
+        console.warn('Backend sync failed, saved locally:', err.message);
+      }
+    }
   };
 
   // Log an emergency access into patient audit trail
@@ -67,7 +120,7 @@ export const AuthProvider = ({ children }) => {
       id: `aud_${Date.now()}`,
       accessorName,
       accessorRole,
-      organization: 'Emergency Response Demo',
+      organization: 'Emergency Response Unit',
       location: 'Local Emergency Center',
       timestamp: new Date().toLocaleString('en-IN', {
         day: '2-digit',
@@ -107,6 +160,8 @@ export const AuthProvider = ({ children }) => {
         doctorData,
         paramedicData,
         isAuthenticated,
+        token,
+        loading,
         switchRole,
         login,
         logout,

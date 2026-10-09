@@ -7,14 +7,18 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "node test/health.test.js"
+    "test": "node test/health.test.js && node test/auth.test.js",
+    "test:health": "node test/health.test.js",
+    "test:auth": "node test/auth.test.js"
   },
   "keywords": [
     "lifelink",
     "express",
     "nodejs",
     "mongoose",
-    "mongodb"
+    "mongodb",
+    "jwt",
+    "rbac"
   ],
   "author": "LifeSync",
   "license": "ISC",
