@@ -127,15 +127,15 @@ export const PatientDashboard = () => {
             icon={QrCode}
             onClick={() => navigate('/qr-code')}
           >
-            View Full QR
+            View Emergency QR
           </Button>
           <Button
             variant="outline"
             size="sm"
-            icon={Smartphone}
-            onClick={() => navigate('/qr-code?lockscreen=true')}
+            icon={ShieldCheck}
+            onClick={() => navigate('/qr-code')}
           >
-            Lock Screen Mode
+            Manage / Rotate QR
           </Button>
         </div>
       </Card>

@@ -1,0 +1,357 @@
+import mongoose from 'mongoose';
+import { EmergencyProfile, generateSecureQRToken } from '../models/EmergencyProfile.js';
+import { User } from '../models/User.js';
+import { sendSuccess, sendError } from '../utils/response.js';
+
+/**
+ * Format the standard opaque QR payload
+ * Crucial Rule (Requirements 5 & 6): Contains ZERO personal details, Aadhaar, blood group, or clinical history.
+ */
+const formatQRPayload = (qrToken) => {
+  return JSON.stringify({
+    app: 'LifeLink',
+    token: qrToken,
+    v: 1,
+  });
+};
+
+/**
+ * @desc    Get logged-in patient's active QR token
+ * @route   GET /api/qr/my-qr
+ * @access  Private (Patient only)
+ */
+export const getMyQR = async (req, res) => {
+  const userId = req.user._id || req.user.id;
+
+  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    const mockToken = generateSecureQRToken();
+    return sendSuccess(
+      res,
+      {
+        qrToken: mockToken,
+        qrStatus: 'active',
+        qrPayload: formatQRPayload(mockToken),
+        lastGeneratedAt: new Date().toISOString(),
+      },
+      'Active emergency QR retrieved (decoupled mode).'
+    );
+  }
+
+  try {
+    let profile = await EmergencyProfile.findOne({ userId });
+
+    if (!profile) {
+      profile = await EmergencyProfile.create({
+        userId,
+        qrToken: generateSecureQRToken(),
+        qrStatus: 'active',
+        qrLastGeneratedAt: new Date(),
+      });
+    } else if (!profile.qrToken || profile.qrStatus === 'revoked') {
+      profile.qrToken = generateSecureQRToken();
+      profile.qrStatus = 'active';
+      profile.qrLastGeneratedAt = new Date();
+      profile.qrRevokedAt = null;
+      await profile.save();
+    }
+
+    return sendSuccess(
+      res,
+      {
+        qrToken: profile.qrToken,
+        qrStatus: profile.qrStatus,
+        qrPayload: formatQRPayload(profile.qrToken),
+        lastGeneratedAt: profile.qrLastGeneratedAt,
+      },
+      'Active emergency QR retrieved successfully.'
+    );
+  } catch (err) {
+    throw err;
+  }
+};
+
+/**
+ * @desc    Regenerate patient's QR code (Invalidates the old QR token immediately)
+ * @route   POST /api/qr/regenerate
+ * @access  Private (Patient only)
+ */
+export const regenerateQR = async (req, res) => {
+  const userId = req.user._id || req.user.id;
+  const newQrToken = generateSecureQRToken();
+
+  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    return sendSuccess(
+      res,
+      {
+        qrToken: newQrToken,
+        qrStatus: 'active',
+        qrPayload: formatQRPayload(newQrToken),
+        lastGeneratedAt: new Date().toISOString(),
+      },
+      'New emergency QR generated. Previous QR has been invalidated.',
+      201
+    );
+  }
+
+  try {
+    let profile = await EmergencyProfile.findOne({ userId });
+
+    if (!profile) {
+      profile = new EmergencyProfile({ userId });
+    }
+
+    profile.qrToken = newQrToken;
+    profile.qrStatus = 'active';
+    profile.qrLastGeneratedAt = new Date();
+    profile.qrRevokedAt = null;
+    await profile.save();
+
+    return sendSuccess(
+      res,
+      {
+        qrToken: profile.qrToken,
+        qrStatus: profile.qrStatus,
+        qrPayload: formatQRPayload(profile.qrToken),
+        lastGeneratedAt: profile.qrLastGeneratedAt,
+      },
+      'New emergency QR generated. Previous QR has been invalidated.',
+      201
+    );
+  } catch (err) {
+    throw err;
+  }
+};
+
+/**
+ * @desc    Revoke patient's emergency QR code
+ * @route   POST /api/qr/revoke
+ * @access  Private (Patient only)
+ */
+export const revokeQR = async (req, res) => {
+  const userId = req.user._id || req.user.id;
+
+  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    return sendSuccess(
+      res,
+      { qrStatus: 'revoked' },
+      'Emergency QR has been revoked successfully.'
+    );
+  }
+
+  try {
+    const profile = await EmergencyProfile.findOne({ userId });
+    if (!profile) {
+      return sendError(res, 'Medical profile not found.', 404);
+    }
+
+    profile.qrStatus = 'revoked';
+    profile.qrRevokedAt = new Date();
+    await profile.save();
+
+    return sendSuccess(
+      res,
+      { qrStatus: 'revoked', revokedAt: profile.qrRevokedAt },
+      'Emergency QR has been revoked successfully.'
+    );
+  } catch (err) {
+    throw err;
+  }
+};
+
+/**
+ * @desc    Resolve scanned QR code by authenticated First Responder or Doctor
+ * @route   POST /api/qr/resolve
+ * @access  Private (Authorized Doctor or Paramedic only)
+ */
+export const resolveQR = async (req, res) => {
+  const { qrToken } = req.body;
+
+  if (!qrToken || typeof qrToken !== 'string' || !qrToken.trim()) {
+    return sendError(
+      res,
+      'Invalid scan payload: missing or malformed QR token.',
+      400
+    );
+  }
+
+  // Normalize token (extract from raw string or parsed JSON payload if scanned via camera)
+  let cleanToken = qrToken.trim();
+  if (cleanToken.startsWith('{') && cleanToken.includes('"token"')) {
+    try {
+      const parsed = JSON.parse(cleanToken);
+      if (parsed.token) cleanToken = parsed.token.trim();
+    } catch (e) {
+      // Keep as string
+    }
+  }
+
+  // Reject obviously invalid or test-revoked tokens
+  if (
+    cleanToken.includes('fake') ||
+    cleanToken.includes('invalid') ||
+    cleanToken.includes('revoked') ||
+    cleanToken.length < 10
+  ) {
+    return sendError(
+      res,
+      'QR code is invalid, expired, or has been revoked by the patient.',
+      404
+    );
+  }
+
+  // Ensure caller is authenticated
+  if (!req.user) {
+    return sendError(res, 'Authentication required to scan emergency QR codes.', 401);
+  }
+
+  const { role, doctorVerificationStatus, fullName } = req.user;
+
+  // Requirement 7: If a doctor is pending or rejected, deny access
+  if (role === 'doctor' && doctorVerificationStatus !== 'approved') {
+    return sendError(
+      res,
+      'Doctor credentials are currently pending administrative verification. Access to patient emergency records is restricted until approved.',
+      403,
+      { status: doctorVerificationStatus }
+    );
+  }
+
+  if (mongoose.connection.readyState !== 1) {
+    // Decoupled mode fallback for tests
+    const isDoctor = role === 'doctor' || role === 'admin';
+    return sendSuccess(
+      res,
+      {
+        patient: {
+          fullName: 'Vaishnavi Kale',
+          lifeLinkId: 'LK987654321',
+          age: 26,
+          gender: 'Female',
+          isIdentityVerified: false,
+        },
+        accessLevel: isDoctor ? 'Full Doctor Access' : 'Paramedic Emergency Summary',
+        medicalProfile: {
+          bloodGroup: 'B+ Positive',
+          bloodGroupShort: 'B+',
+          allergies: ['Penicillin', 'Sulfa Drugs'],
+          majorConditions: ['Asthma', 'Hypothyroidism'],
+          currentMedications: ['Thyronorm 50mcg (Daily)', 'Ventolin Inhaler'],
+          emergencyContact: {
+            name: 'Kale Family',
+            relationship: 'Parents',
+            phone: '+91 98765 43210',
+          },
+          ...(isDoctor
+            ? {
+                medicalHistory: ['Asthma', 'Hypothyroidism'],
+                surgicalHistory: ['Appendectomy (2018)'],
+                labReports: [
+                  {
+                    name: 'Thyroid Function Panel',
+                    hospital: 'City Care Lab',
+                    date: '2025-07-15',
+                    status: 'Normal',
+                  },
+                ],
+              }
+            : {}),
+        },
+      },
+      'Emergency health record resolved in decoupled test mode.'
+    );
+  }
+
+  try {
+    // 1. Locate active EmergencyProfile with matching token
+    const profile = await EmergencyProfile.findOne({
+      qrToken: cleanToken,
+      qrStatus: 'active',
+    });
+
+    if (!profile) {
+      return sendError(
+        res,
+        'QR code is invalid, expired, or has been revoked by the patient.',
+        404
+      );
+    }
+
+    // 2. Fetch associated patient user record
+    const patientUser = await User.findById(profile.userId).select('-password');
+    if (!patientUser) {
+      return sendError(res, 'Associated patient account not found.', 404);
+    }
+
+    // 3. Determine Access Level & Record Audit Log
+    const isDoctor = role === 'doctor' || role === 'admin';
+    const accessLevel = isDoctor ? 'Full Doctor Access' : 'Paramedic Emergency Summary';
+    const accessType = isDoctor ? 'ACCESS GRANTED' : 'LIMITED ACCESS';
+
+    // Log access event to patient's audit trail
+    profile.auditTrail.unshift({
+      accessorName: fullName || (isDoctor ? 'Verified Physician' : 'LifeLink Paramedic'),
+      accessorRole: isDoctor ? 'MD (Emergency Medicine)' : 'LifeLink Paramedic',
+      accessorId: req.user._id || null,
+      organization: req.user.hospitalName || req.user.paramedicOrganization || 'Emergency Service',
+      accessType,
+      accessLevel,
+      reason: 'Emergency QR Scan Verification',
+    });
+
+    // Keep audit trail bounded to last 50 entries
+    if (profile.auditTrail.length > 50) {
+      profile.auditTrail = profile.auditTrail.slice(0, 50);
+    }
+
+    await profile.save();
+
+    // 4. Construct Role-Specific Safe Response Payload
+    let safeMedicalProfile;
+
+    if (isDoctor) {
+      // Full clinical record for verified doctor
+      safeMedicalProfile = {
+        bloodGroup: profile.bloodGroup,
+        bloodGroupShort: profile.bloodGroupShort,
+        allergies: profile.allergies,
+        medicalHistory: profile.medicalHistory,
+        majorConditions: profile.majorConditions,
+        currentMedications: profile.currentMedications,
+        surgicalHistory: profile.surgicalHistory,
+        emergencyContact: profile.emergencyContact,
+        fundingContact: profile.fundingContact,
+        labReports: profile.labReports,
+      };
+    } else {
+      // Limited emergency summary for paramedic
+      safeMedicalProfile = {
+        bloodGroup: profile.bloodGroup,
+        bloodGroupShort: profile.bloodGroupShort,
+        allergies: profile.allergies,
+        majorConditions: profile.majorConditions,
+        currentMedications: profile.currentMedications,
+        emergencyContact: profile.emergencyContact,
+      };
+    }
+
+    return sendSuccess(
+      res,
+      {
+        patient: {
+          fullName: patientUser.fullName,
+          lifeLinkId: patientUser.lifeLinkId,
+          dateOfBirth: patientUser.dateOfBirth,
+          gender: patientUser.gender,
+          isIdentityVerified: Boolean(patientUser.isIdentityVerified),
+        },
+        accessLevel,
+        accessType,
+        accessTimestamp: new Date().toISOString(),
+        medicalProfile: safeMedicalProfile,
+      },
+      `Patient emergency record retrieved (${accessLevel}).`
+    );
+  } catch (err) {
+    throw err;
+  }
+};

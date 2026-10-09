@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
+import crypto from 'crypto';
 
 /**
- * Lab Report Schema (Structured Metadata Placeholder - Safe against unrestricted uploads)
+ * Lab Report Schema (Structured Metadata Placeholder)
  */
 const labReportSchema = new mongoose.Schema(
   {
@@ -33,7 +34,61 @@ const labReportSchema = new mongoose.Schema(
     },
     isPlaceholderDemo: {
       type: Boolean,
-      default: true, // Clearly marks placeholder demo record (Requirement 10)
+      default: true,
+    },
+  },
+  { _id: true }
+);
+
+/**
+ * Audit Log Subdocument Schema
+ */
+const auditLogSchema = new mongoose.Schema(
+  {
+    accessorName: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    accessorRole: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    accessorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    organization: {
+      type: String,
+      trim: true,
+      default: 'Emergency Medical Service',
+    },
+    accessType: {
+      type: String,
+      enum: ['ACCESS GRANTED', 'LIMITED ACCESS', 'ACCESS DENIED'],
+      default: 'ACCESS GRANTED',
+    },
+    accessLevel: {
+      type: String,
+      default: 'Paramedic Emergency Summary',
+    },
+    reason: {
+      type: String,
+      default: 'Emergency QR Scan',
+    },
+    timestamp: {
+      type: String,
+      default: () =>
+        new Date().toLocaleString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }),
     },
   },
   { _id: true }
@@ -145,7 +200,6 @@ const emergencyProfileSchema = new mongoose.Schema(
       phone: {
         type: String,
         trim: true,
-        match: [/^[+]?[0-9\s-]{0,20}$/, 'Invalid emergency phone number format'],
         default: '',
       },
       alternatePhone: {
@@ -186,14 +240,30 @@ const emergencyProfileSchema = new mongoose.Schema(
       type: [labReportSchema],
       default: [],
     },
-    qrCodeDataUrl: {
-      type: String,
-      default: null,
+    auditTrail: {
+      type: [auditLogSchema],
+      default: [],
     },
+
+    // Cryptographically Random Opaque QR Token (QR Generation Requirements 1, 2, 3)
     qrToken: {
       type: String,
       unique: true,
       sparse: true,
+      index: true,
+    },
+    qrStatus: {
+      type: String,
+      enum: ['active', 'revoked'],
+      default: 'active',
+    },
+    qrLastGeneratedAt: {
+      type: Date,
+      default: Date.now,
+    },
+    qrRevokedAt: {
+      type: Date,
+      default: null,
     },
   },
   {
@@ -201,13 +271,26 @@ const emergencyProfileSchema = new mongoose.Schema(
   }
 );
 
-// Pre-save hook: compute bloodGroupShort automatically
+// Helper function to generate a cryptographically strong random token
+export const generateSecureQRToken = () => {
+  const randomHex = crypto.randomBytes(32).toString('hex');
+  return `LLQR_${randomHex}`;
+};
+
+// Pre-save hook: compute bloodGroupShort and ensure qrToken exists
 emergencyProfileSchema.pre('save', function (next) {
   if (this.bloodGroup && this.bloodGroup !== 'Unknown') {
     this.bloodGroupShort = this.bloodGroup.split(' ')[0];
   } else {
     this.bloodGroupShort = 'Unknown';
   }
+
+  if (!this.qrToken) {
+    this.qrToken = generateSecureQRToken();
+    this.qrStatus = 'active';
+    this.qrLastGeneratedAt = new Date();
+  }
+
   next();
 });
 
