@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   User,
@@ -15,19 +15,50 @@ import {
   History,
   Lock,
   ChevronRight,
-  ExternalLink,
   Edit3,
   Smartphone,
+  Loader2,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import { useAuth } from '../context/AuthContext';
+import { patientService } from '../services/patientService';
 
 export const PatientDashboard = () => {
   const navigate = useNavigate();
-  const { patientData } = useAuth();
-  const { medicalProfile, auditTrail } = patientData;
+  const { patientData, updateMedicalProfile } = useAuth();
+  const [loading, setLoading] = useState(false);
+
+  // Fetch latest saved profile from backend on mount
+  useEffect(() => {
+    let isMounted = true;
+    const fetchLatest = async () => {
+      try {
+        const res = await patientService.getProfile();
+        if (isMounted && res?.success && res.data) {
+          const user = res.data.user || {};
+          const med = res.data.medicalProfile || {};
+          if (med) {
+            updateMedicalProfile({
+              ...med,
+              fullName: user.fullName || patientData.fullName,
+            });
+          }
+        }
+      } catch (e) {
+        // Continue with cached context data smoothly
+      }
+    };
+
+    fetchLatest();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const medicalProfile = patientData.medicalProfile || {};
+  const auditTrail = patientData.auditTrail || [];
 
   return (
     <div className="max-w-xl mx-auto space-y-5 pb-20 px-2 sm:px-0">
@@ -51,7 +82,7 @@ export const PatientDashboard = () => {
                 LifeLink ID: <span className="text-lifelink-700 font-bold">{patientData.lifeLinkId}</span>
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Age: {patientData.age} • {patientData.gender}
+                Age: {patientData.age || 26} • {patientData.gender || 'Female'}
               </p>
             </div>
           </div>
@@ -132,11 +163,11 @@ export const PatientDashboard = () => {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-700">Blood Group</p>
-                <p className="text-sm font-extrabold text-slate-900">{medicalProfile.bloodGroup}</p>
+                <p className="text-sm font-extrabold text-slate-900">{medicalProfile.bloodGroup || 'B+ Positive'}</p>
               </div>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-extrabold text-xs border border-rose-100">
-              {medicalProfile.bloodGroupShort}
+              {medicalProfile.bloodGroupShort || 'B+'}
             </span>
           </div>
 
@@ -148,14 +179,18 @@ export const PatientDashboard = () => {
             <div className="flex-1">
               <p className="text-xs font-bold text-slate-700">Allergies</p>
               <div className="flex flex-wrap gap-1.5 mt-1">
-                {medicalProfile.allergies.map((allergy, idx) => (
-                  <span
-                    key={idx}
-                    className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-xs font-semibold border border-amber-200"
-                  >
-                    {allergy}
-                  </span>
-                ))}
+                {(medicalProfile.allergies || []).length === 0 ? (
+                  <span className="text-xs text-slate-400 italic">No allergies specified</span>
+                ) : (
+                  (medicalProfile.allergies || []).map((allergy, idx) => (
+                    <span
+                      key={idx}
+                      className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-xs font-semibold border border-amber-200"
+                    >
+                      {allergy}
+                    </span>
+                  ))
+                )}
               </div>
             </div>
           </div>
@@ -168,7 +203,9 @@ export const PatientDashboard = () => {
             <div>
               <p className="text-xs font-bold text-slate-700">Medical History</p>
               <p className="text-xs font-semibold text-slate-900 mt-0.5">
-                {medicalProfile.medicalHistory.join(', ')}
+                {(medicalProfile.medicalHistory || []).length > 0
+                  ? medicalProfile.medicalHistory.join(', ')
+                  : 'No chronic conditions recorded'}
               </p>
             </div>
           </div>
@@ -181,9 +218,13 @@ export const PatientDashboard = () => {
             <div>
               <p className="text-xs font-bold text-slate-700">Current Medications</p>
               <ul className="text-xs font-semibold text-slate-900 list-disc list-inside mt-0.5 space-y-0.5">
-                {medicalProfile.currentMedications.map((med, idx) => (
-                  <li key={idx}>{med}</li>
-                ))}
+                {(medicalProfile.currentMedications || []).length > 0 ? (
+                  medicalProfile.currentMedications.map((med, idx) => (
+                    <li key={idx}>{med}</li>
+                  ))
+                ) : (
+                  <li className="list-none text-slate-400 italic">No current medications listed</li>
+                )}
               </ul>
             </div>
           </div>
@@ -196,7 +237,9 @@ export const PatientDashboard = () => {
             <div>
               <p className="text-xs font-bold text-slate-700">Surgical History</p>
               <p className="text-xs font-semibold text-slate-900 mt-0.5">
-                {medicalProfile.surgicalHistory.join(', ')}
+                {(medicalProfile.surgicalHistory || []).length > 0
+                  ? medicalProfile.surgicalHistory.join(', ')
+                  : 'None recorded'}
               </p>
             </div>
           </div>
@@ -208,9 +251,9 @@ export const PatientDashboard = () => {
                 <FileText className="w-4 h-4" />
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-700">Lab Reports</p>
+                <p className="text-xs font-bold text-slate-700">Lab Diagnostic Reports</p>
                 <p className="text-xs font-medium text-slate-500">
-                  {medicalProfile.labReports.length} verified diagnostic report(s)
+                  {(medicalProfile.labReports || []).length} report record(s) attached
                 </p>
               </div>
             </div>
@@ -218,7 +261,7 @@ export const PatientDashboard = () => {
               to="/medical-info"
               className="text-xs font-bold text-lifelink-600 hover:underline"
             >
-              View
+              View / Manage
             </Link>
           </div>
         </Card>
@@ -237,24 +280,26 @@ export const PatientDashboard = () => {
               </div>
               <div>
                 <p className="text-xs text-slate-500 font-semibold">
-                  {medicalProfile.emergencyContact.relationship}
+                  {medicalProfile.emergencyContact?.relationship || 'Family Contact'}
                 </p>
                 <p className="text-sm font-bold text-slate-900">
-                  {medicalProfile.emergencyContact.name}
+                  {medicalProfile.emergencyContact?.name || 'Kale Family'}
                 </p>
                 <p className="text-xs font-semibold text-slate-700 font-mono">
-                  {medicalProfile.emergencyContact.phone}
+                  {medicalProfile.emergencyContact?.phone || '+91 98765 43210'}
                 </p>
               </div>
             </div>
 
-            <a
-              href={`tel:${medicalProfile.emergencyContact.phone}`}
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm hover:bg-emerald-700 transition-colors"
-            >
-              <Phone className="w-3.5 h-3.5" />
-              Call
-            </a>
+            {medicalProfile.emergencyContact?.phone && (
+              <a
+                href={`tel:${medicalProfile.emergencyContact.phone}`}
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm hover:bg-emerald-700 transition-colors"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                Call
+              </a>
+            )}
           </div>
         </Card>
       </div>
@@ -272,24 +317,24 @@ export const PatientDashboard = () => {
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold text-slate-900">
-                  {medicalProfile.fundingContact.provider}
+                  {medicalProfile.fundingContact?.provider || 'Star Health & Allied Insurance'}
                 </p>
                 <Badge variant="green" size="sm">
                   Active Cover
                 </Badge>
               </div>
               <p className="text-xs text-slate-500 font-mono mt-0.5">
-                Policy: {medicalProfile.fundingContact.policyNumber}
+                Policy: {medicalProfile.fundingContact?.policyNumber || 'SH-8849204-EXP26'}
               </p>
               <p className="text-[11px] text-slate-500 mt-1">
-                TPA Emergency Line: <span className="font-mono font-bold text-slate-700">{medicalProfile.fundingContact.tpaHelpdesk}</span>
+                TPA Emergency Line: <span className="font-mono font-bold text-slate-700">{medicalProfile.fundingContact?.tpaHelpdesk || '1800-425-2255'}</span>
               </p>
             </div>
           </div>
         </Card>
       </div>
 
-      {/* 6. Audit Trail Section matching Screenshot 3 */}
+      {/* 6. Audit Trail Section */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-1.5">
@@ -331,7 +376,6 @@ export const PatientDashboard = () => {
             ))}
           </div>
 
-          {/* Lock notice footer */}
           <div className="pt-2 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
             <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span>This audit trail is visible to patient and doctors. It cannot be altered or deleted.</span>

@@ -12,6 +12,7 @@ export const getPatientProfile = async (req, res) => {
   try {
     const userId = req.user._id || req.user.id;
 
+    // Check if database is connected
     if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
       return sendSuccess(
         res,
@@ -19,9 +20,32 @@ export const getPatientProfile = async (req, res) => {
           user: req.user,
           medicalProfile: {
             bloodGroup: 'B+ Positive',
+            bloodGroupShort: 'B+',
             allergies: ['Penicillin', 'Sulfa Drugs'],
-            medicalHistory: ['Asthma'],
-            currentMedications: ['Ventolin Inhaler'],
+            medicalHistory: ['Asthma', 'Hypothyroidism'],
+            majorConditions: ['Asthma', 'Hypothyroidism'],
+            currentMedications: ['Thyronorm 50mcg (Daily)', 'Ventolin Inhaler'],
+            surgicalHistory: ['Appendectomy (2018)'],
+            emergencyContact: {
+              name: 'Kale Family',
+              relationship: 'Immediate Family / Parents',
+              phone: '+91 98765 43210',
+            },
+            fundingContact: {
+              provider: 'Star Health & Allied Insurance',
+              policyNumber: 'SH-8849204-EXP26',
+              tpaHelpdesk: '1800-425-2255',
+            },
+            labReports: [
+              {
+                _id: 'lr_demo_1',
+                name: 'Thyroid Function Panel (T3, T4, TSH)',
+                date: '2025-07-15',
+                hospital: 'City Care Lab',
+                status: 'Normal',
+                isPlaceholderDemo: true,
+              },
+            ],
           },
         },
         'Patient profile retrieved successfully (decoupled mode).'
@@ -29,15 +53,37 @@ export const getPatientProfile = async (req, res) => {
     }
 
     const user = await User.findById(userId).select('-password');
-    const profile = await EmergencyProfile.findOne({ userId });
+    if (!user) {
+      return sendError(res, 'User profile not found.', 404);
+    }
+
+    let profile = await EmergencyProfile.findOne({ userId });
+
+    // If profile does not exist yet, initialize it
+    if (!profile) {
+      profile = await EmergencyProfile.create({
+        userId,
+        bloodGroup: 'Unknown',
+        allergies: [],
+        medicalHistory: [],
+        majorConditions: [],
+        currentMedications: [],
+        surgicalHistory: [],
+        emergencyContact: {
+          name: '',
+          relationship: 'Emergency Contact',
+          phone: user.mobileNumber || '',
+        },
+      });
+    }
 
     return sendSuccess(
       res,
       {
-        user: user || req.user,
-        medicalProfile: profile || null,
+        user: user.toSafeObject(),
+        medicalProfile: profile,
       },
-      'Patient profile retrieved successfully'
+      'Patient profile retrieved successfully.'
     );
   } catch (err) {
     throw err;
@@ -45,67 +91,163 @@ export const getPatientProfile = async (req, res) => {
 };
 
 /**
- * @desc    Update logged in patient's emergency medical profile
+ * @desc    Update logged in patient's demographics & medical profile
  * @route   PUT /api/patient/profile
- * @access  Private (Patient only - can only edit own profile)
+ * @access  Private (Patient only - strictly bound to authenticated user id)
  */
 export const updatePatientMedicalProfile = async (req, res) => {
   const userId = req.user._id || req.user.id;
   const {
+    // Demographics
+    fullName,
+    dateOfBirth,
+    gender,
+
+    // Clinical Information
     bloodGroup,
     allergies,
+    medicalHistory,
     majorConditions,
     currentMedications,
     surgicalHistory,
     emergencyContact,
+    fundingContact,
+    labReports,
   } = req.body;
 
+  // Server-side validation
+  if (fullName && fullName.trim().length < 2) {
+    return sendError(res, 'Full name must be at least 2 characters long.', 400);
+  }
+
+  if (emergencyContact?.phone && !/^[+]?[0-9\s-]{7,20}$/.test(emergencyContact.phone.trim())) {
+    return sendError(res, 'Please provide a valid emergency contact phone number.', 400);
+  }
+
+  // Handle Decoupled Mode (When MongoDB is offline/test)
   if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    const shortBlood = bloodGroup && bloodGroup !== 'Unknown' ? bloodGroup.split(' ')[0] : 'Unknown';
+    const updatedUser = {
+      ...req.user,
+      fullName: fullName || req.user.fullName,
+      dateOfBirth: dateOfBirth || req.user.dateOfBirth,
+      gender: gender || req.user.gender,
+    };
+
+    const updatedProfile = {
+      userId,
+      bloodGroup: bloodGroup || 'B+ Positive',
+      bloodGroupShort: shortBlood,
+      allergies: Array.isArray(allergies) ? allergies : [],
+      medicalHistory: Array.isArray(medicalHistory) ? medicalHistory : [],
+      majorConditions: Array.isArray(majorConditions) ? majorConditions : (medicalHistory || []),
+      currentMedications: Array.isArray(currentMedications) ? currentMedications : [],
+      surgicalHistory: Array.isArray(surgicalHistory) ? surgicalHistory : [],
+      emergencyContact: emergencyContact || {},
+      fundingContact: fundingContact || {},
+      labReports: Array.isArray(labReports) ? labReports : [],
+    };
+
     return sendSuccess(
       res,
       {
-        userId,
-        bloodGroup: bloodGroup || 'B+ Positive',
-        allergies: allergies || [],
-        majorConditions: majorConditions || [],
-        currentMedications: currentMedications || [],
-        surgicalHistory: surgicalHistory || [],
-        emergencyContact: emergencyContact || {},
+        user: updatedUser,
+        medicalProfile: updatedProfile,
       },
-      'Medical profile updated in decoupled test mode.'
+      'Medical profile updated successfully in decoupled test mode.'
     );
   }
 
   try {
-    let profile = await EmergencyProfile.findOne({ userId });
-
-    if (!profile) {
-      profile = new EmergencyProfile({
-        userId,
-        bloodGroup: bloodGroup || 'Unknown',
-        allergies: allergies || [],
-        majorConditions: majorConditions || [],
-        currentMedications: currentMedications || [],
-        surgicalHistory: surgicalHistory || [],
-        emergencyContact: emergencyContact || {},
-      });
-    } else {
-      if (bloodGroup !== undefined) profile.bloodGroup = bloodGroup;
-      if (allergies !== undefined) profile.allergies = allergies;
-      if (majorConditions !== undefined) profile.majorConditions = majorConditions;
-      if (currentMedications !== undefined)
-        profile.currentMedications = currentMedications;
-      if (surgicalHistory !== undefined) profile.surgicalHistory = surgicalHistory;
-      if (emergencyContact !== undefined)
-        profile.emergencyContact = emergencyContact;
+    // 1. Update User Demographics if provided
+    const user = await User.findById(userId);
+    if (!user) {
+      return sendError(res, 'User record not found.', 404);
     }
+
+    if (fullName) user.fullName = fullName.trim();
+    if (dateOfBirth) user.dateOfBirth = dateOfBirth.trim();
+    if (gender) user.gender = gender;
+    await user.save();
+
+    // 2. Update Emergency Profile
+    let profile = await EmergencyProfile.findOne({ userId });
+    if (!profile) {
+      profile = new EmergencyProfile({ userId });
+    }
+
+    if (bloodGroup !== undefined) profile.bloodGroup = bloodGroup;
+    if (allergies !== undefined) profile.allergies = Array.isArray(allergies) ? allergies : [];
+    if (medicalHistory !== undefined) profile.medicalHistory = Array.isArray(medicalHistory) ? medicalHistory : [];
+    if (majorConditions !== undefined) profile.majorConditions = Array.isArray(majorConditions) ? majorConditions : [];
+    if (currentMedications !== undefined) profile.currentMedications = Array.isArray(currentMedications) ? currentMedications : [];
+    if (surgicalHistory !== undefined) profile.surgicalHistory = Array.isArray(surgicalHistory) ? surgicalHistory : [];
+    if (emergencyContact !== undefined) profile.emergencyContact = emergencyContact;
+    if (fundingContact !== undefined) profile.fundingContact = fundingContact;
+    if (labReports !== undefined && Array.isArray(labReports)) profile.labReports = labReports;
 
     await profile.save();
 
     return sendSuccess(
       res,
-      profile,
-      'Medical profile updated successfully.'
+      {
+        user: user.toSafeObject(),
+        medicalProfile: profile,
+      },
+      'Medical profile saved and persisted successfully.'
+    );
+  } catch (err) {
+    throw err;
+  }
+};
+
+/**
+ * @desc    Add a safe placeholder lab diagnostic report record (Requirement 10)
+ * @route   POST /api/patient/lab-reports
+ * @access  Private (Patient only)
+ */
+export const addLabReportRecord = async (req, res) => {
+  const userId = req.user._id || req.user.id;
+  const { name, date, hospital, status, notes } = req.body;
+
+  if (!name || !name.trim()) {
+    return sendError(res, 'Report name is required.', 400);
+  }
+
+  const newReport = {
+    name: name.trim(),
+    date: date ? date.trim() : new Date().toISOString().split('T')[0],
+    hospital: hospital ? hospital.trim() : 'Diagnostic Laboratory',
+    status: status || 'Normal',
+    notes: notes ? notes.trim() : '',
+    isPlaceholderDemo: true,
+  };
+
+  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    return sendSuccess(
+      res,
+      { report: { _id: `lr_${Date.now()}`, ...newReport } },
+      'Lab report record added in decoupled mode.',
+      201
+    );
+  }
+
+  try {
+    let profile = await EmergencyProfile.findOne({ userId });
+    if (!profile) {
+      profile = await EmergencyProfile.create({ userId });
+    }
+
+    profile.labReports.push(newReport);
+    await profile.save();
+
+    const createdReport = profile.labReports[profile.labReports.length - 1];
+
+    return sendSuccess(
+      res,
+      { report: createdReport },
+      'Diagnostic lab report record added successfully.',
+      201
     );
   } catch (err) {
     throw err;

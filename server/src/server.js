@@ -121,8 +121,12 @@ process.on('SIGINT', async () => {
   process.exit(0);
 });
 
-// Start automatically if run directly
-if (process.env.NODE_ENV !== 'test') {
+// Start automatically ONLY if run directly via node/nodemon CLI (not when imported in tests)
+const isDirectCliExecution =
+  process.argv[1] &&
+  (process.argv[1].endsWith('server.js') || process.argv[1].includes('nodemon'));
+
+if (isDirectCliExecution && process.env.NODE_ENV !== 'test') {
   startServer();
 }
 
