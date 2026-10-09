@@ -1,0 +1,345 @@
+import React from 'react';
+import { useNavigate, Link } from 'react-router-dom';
+import {
+  User,
+  ShieldCheck,
+  QrCode,
+  Heart,
+  Droplet,
+  AlertTriangle,
+  Pill,
+  ClipboardList,
+  FileText,
+  Phone,
+  CreditCard,
+  History,
+  Lock,
+  ChevronRight,
+  ExternalLink,
+  Edit3,
+  Smartphone,
+} from 'lucide-react';
+import Card from '../components/common/Card';
+import Badge from '../components/common/Badge';
+import Button from '../components/common/Button';
+import { useAuth } from '../context/AuthContext';
+
+export const PatientDashboard = () => {
+  const navigate = useNavigate();
+  const { patientData } = useAuth();
+  const { medicalProfile, auditTrail } = patientData;
+
+  return (
+    <div className="max-w-xl mx-auto space-y-5 pb-20 px-2 sm:px-0">
+      {/* 1. Patient Profile Header matching Screenshot 3 */}
+      <Card className="p-4 sm:p-5 border border-slate-200">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3.5">
+            <div className="w-14 h-14 rounded-2xl bg-lifelink-600 text-white flex items-center justify-center shadow-md shadow-lifelink-600/20 shrink-0">
+              <User className="w-8 h-8" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+                  {patientData.fullName}
+                </h1>
+                <Badge variant="green" size="sm" icon={ShieldCheck}>
+                  Verified
+                </Badge>
+              </div>
+              <p className="text-xs font-semibold text-slate-500 font-mono mt-0.5">
+                LifeLink ID: <span className="text-lifelink-700 font-bold">{patientData.lifeLinkId}</span>
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Age: {patientData.age} • {patientData.gender}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            to="/medical-info"
+            className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center transition-colors"
+            title="Edit Medical Profile"
+          >
+            <Edit3 className="w-4 h-4" />
+          </Link>
+        </div>
+      </Card>
+
+      {/* 2. Emergency Health QR Card matching Screenshot 1 */}
+      <Card className="p-5 border-2 border-lifelink-200 bg-gradient-to-br from-lifelink-50/60 via-white to-sky-50/40">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <Badge variant="blue" size="sm" icon={QrCode}>
+              Emergency Ready
+            </Badge>
+            <h2 className="text-base font-bold text-slate-900">
+              Your LifeLink Health QR
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed max-w-xs">
+              Contains limited critical info for first responders. Safe to share on phone lock-screen.
+            </p>
+          </div>
+
+          <div
+            onClick={() => navigate('/qr-code')}
+            className="w-16 h-16 bg-white p-2 rounded-2xl border border-lifelink-200 shadow-sm flex items-center justify-center cursor-pointer hover:scale-105 transition-transform shrink-0"
+          >
+            <QrCode className="w-10 h-10 text-lifelink-700" />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 mt-4 pt-3 border-t border-lifelink-100">
+          <Button
+            variant="primary"
+            size="sm"
+            icon={QrCode}
+            onClick={() => navigate('/qr-code')}
+          >
+            View Full QR
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={Smartphone}
+            onClick={() => navigate('/qr-code?lockscreen=true')}
+          >
+            Lock Screen Mode
+          </Button>
+        </div>
+      </Card>
+
+      {/* 3. Medical Information Section matching Screenshot 3 */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+            Medical Information
+          </h3>
+          <Link
+            to="/medical-info"
+            className="text-xs font-bold text-lifelink-600 hover:text-lifelink-700 flex items-center gap-1"
+          >
+            Edit Records <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+
+        <Card className="divide-y divide-slate-100 border border-slate-200">
+          {/* Blood Group */}
+          <div className="p-3.5 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <Droplet className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-700">Blood Group</p>
+                <p className="text-sm font-extrabold text-slate-900">{medicalProfile.bloodGroup}</p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-extrabold text-xs border border-rose-100">
+              {medicalProfile.bloodGroupShort}
+            </span>
+          </div>
+
+          {/* Allergies */}
+          <div className="p-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 mt-0.5">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div className="flex-1">
+              <p className="text-xs font-bold text-slate-700">Allergies</p>
+              <div className="flex flex-wrap gap-1.5 mt-1">
+                {medicalProfile.allergies.map((allergy, idx) => (
+                  <span
+                    key={idx}
+                    className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-xs font-semibold border border-amber-200"
+                  >
+                    {allergy}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Medical History */}
+          <div className="p-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-lifelink-600 flex items-center justify-center shrink-0 mt-0.5">
+              <Heart className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-slate-700">Medical History</p>
+              <p className="text-xs font-semibold text-slate-900 mt-0.5">
+                {medicalProfile.medicalHistory.join(', ')}
+              </p>
+            </div>
+          </div>
+
+          {/* Current Medications */}
+          <div className="p-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 mt-0.5">
+              <Pill className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-slate-700">Current Medications</p>
+              <ul className="text-xs font-semibold text-slate-900 list-disc list-inside mt-0.5 space-y-0.5">
+                {medicalProfile.currentMedications.map((med, idx) => (
+                  <li key={idx}>{med}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {/* Surgical History */}
+          <div className="p-3.5 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+              <ClipboardList className="w-4 h-4" />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-slate-700">Surgical History</p>
+              <p className="text-xs font-semibold text-slate-900 mt-0.5">
+                {medicalProfile.surgicalHistory.join(', ')}
+              </p>
+            </div>
+          </div>
+
+          {/* Lab Reports */}
+          <div className="p-3.5 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-700">Lab Reports</p>
+                <p className="text-xs font-medium text-slate-500">
+                  {medicalProfile.labReports.length} verified diagnostic report(s)
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/medical-info"
+              className="text-xs font-bold text-lifelink-600 hover:underline"
+            >
+              View
+            </Link>
+          </div>
+        </Card>
+      </div>
+
+      {/* 4. Emergency Contact Section */}
+      <div className="space-y-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 px-1">
+          Emergency Contact
+        </h3>
+        <Card className="p-4 border border-slate-200">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <Phone className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 font-semibold">
+                  {medicalProfile.emergencyContact.relationship}
+                </p>
+                <p className="text-sm font-bold text-slate-900">
+                  {medicalProfile.emergencyContact.name}
+                </p>
+                <p className="text-xs font-semibold text-slate-700 font-mono">
+                  {medicalProfile.emergencyContact.phone}
+                </p>
+              </div>
+            </div>
+
+            <a
+              href={`tel:${medicalProfile.emergencyContact.phone}`}
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm hover:bg-emerald-700 transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              Call
+            </a>
+          </div>
+        </Card>
+      </div>
+
+      {/* 5. Funding / Insurance Contact Section */}
+      <div className="space-y-2">
+        <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 px-1">
+          Funding & Insurance Contact
+        </h3>
+        <Card className="p-4 border border-slate-200 bg-slate-50/50">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-lifelink-50 text-lifelink-600 flex items-center justify-center shrink-0 mt-0.5">
+              <CreditCard className="w-5 h-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-slate-900">
+                  {medicalProfile.fundingContact.provider}
+                </p>
+                <Badge variant="green" size="sm">
+                  Active Cover
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-500 font-mono mt-0.5">
+                Policy: {medicalProfile.fundingContact.policyNumber}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                TPA Emergency Line: <span className="font-mono font-bold text-slate-700">{medicalProfile.fundingContact.tpaHelpdesk}</span>
+              </p>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      {/* 6. Audit Trail Section matching Screenshot 3 */}
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-1.5">
+            <History className="w-4 h-4 text-lifelink-600" />
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500">
+              Audit Trail (Access Log)
+            </h3>
+          </div>
+          <span className="text-xs text-slate-400 font-medium">
+            {auditTrail.length} events logged
+          </span>
+        </div>
+
+        <Card className="p-4 border border-slate-200 space-y-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-lifelink-800 bg-lifelink-50 p-2.5 rounded-xl border border-lifelink-100">
+            <ShieldCheck className="w-4 h-4 text-lifelink-600 shrink-0" />
+            <span>Track who accessed your medical information in real time.</span>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {auditTrail.map((log) => (
+              <div key={log.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-900">{log.accessorName}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {log.accessorRole} • {log.location}
+                  </p>
+                  <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                    {log.timestamp}
+                  </p>
+                </div>
+                <Badge
+                  variant={log.accessType === 'ACCESS GRANTED' ? 'green' : 'amber'}
+                  size="sm"
+                >
+                  {log.accessType}
+                </Badge>
+              </div>
+            ))}
+          </div>
+
+          {/* Lock notice footer */}
+          <div className="pt-2 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
+            <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>This audit trail is visible to patient and doctors. It cannot be altered or deleted.</span>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+export default PatientDashboard;

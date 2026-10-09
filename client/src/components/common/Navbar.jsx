@@ -1,14 +1,30 @@
 import React from 'react';
-import { HeartPulse, Shield, Activity, Radio } from 'lucide-react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
+import {
+  HeartPulse,
+  User,
+  Stethoscope,
+  Ambulance,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
 import Badge from './Badge';
+import { useAuth } from '../../context/AuthContext';
 
 export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { currentRole, currentUser, switchRole, isAuthenticated } = useAuth();
+
+  const isLockScreen = location.search.includes('lockscreen=true');
+  if (isLockScreen) return null;
+
   return (
-    <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-100">
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand Logo & Team Name */}
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-lifelink-700 to-lifelink-500 flex items-center justify-center text-white shadow-md shadow-lifelink-500/20">
+        <Link to="/welcome" className="flex items-center gap-3 group">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-lifelink-700 to-lifelink-500 flex items-center justify-center text-white shadow-md shadow-lifelink-500/20 group-hover:scale-105 transition-transform">
             <HeartPulse className="w-6 h-6" />
           </div>
           <div>
@@ -21,34 +37,78 @@ export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 font-medium hidden sm:block">
-              QR-Based Emergency Health Access
+              Emergency Health Access
             </p>
           </div>
-        </div>
+        </Link>
 
-        {/* Status Indicator & Health Refresh */}
-        <div className="flex items-center gap-3">
+        {/* Center / Right controls: Active Persona + Status */}
+        <div className="flex items-center gap-2.5">
+          {/* Active Persona Pill */}
+          <div className="hidden sm:flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-semibold">
+            <button
+              onClick={() => {
+                switchRole('patient');
+                navigate('/patient-dashboard');
+              }}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                currentRole === 'patient'
+                  ? 'bg-white text-lifelink-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Patient
+            </button>
+            <button
+              onClick={() => {
+                switchRole('doctor');
+                navigate('/doctor-dashboard');
+              }}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                currentRole === 'doctor'
+                  ? 'bg-white text-emerald-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Doctor
+            </button>
+            <button
+              onClick={() => {
+                switchRole('paramedic');
+                navigate('/paramedic-scan');
+              }}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                currentRole === 'paramedic'
+                  ? 'bg-white text-amber-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Paramedic
+            </button>
+          </div>
+
+          {/* Backend Status indicator */}
           <button
             onClick={onRefreshHealth}
             disabled={isCheckingHealth}
-            title="Click to probe backend API status"
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors"
+            title="Backend API Status"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors"
           >
             <span
               className={`w-2 h-2 rounded-full ${
                 serverStatus?.status === 'online'
                   ? 'bg-emerald-500 animate-pulse'
                   : serverStatus?.status === 'checking'
-                  ? 'bg-amber-400 animate-spin'
+                  ? 'bg-amber-400'
                   : 'bg-rose-500'
               }`}
             />
-            <span className="text-slate-700">
+            <span className="text-[11px] text-slate-700 hidden sm:inline">
               {serverStatus?.status === 'online'
-                ? 'Backend: Online'
+                ? 'API Live'
                 : serverStatus?.status === 'checking'
-                ? 'Connecting...'
-                : 'Backend: Offline'}
+                ? 'Connecting'
+                : 'Offline'}
             </span>
           </button>
         </div>

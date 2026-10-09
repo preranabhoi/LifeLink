@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import Navbar from '../common/Navbar';
+import BottomNav from '../common/BottomNav';
 import Footer from '../common/Footer';
 import { checkHealth } from '../../services/api';
 
-export const AppLayout = ({ children }) => {
+export const AppLayout = ({ children, hideFooter = false }) => {
   const [serverStatus, setServerStatus] = useState({ status: 'checking', data: null });
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
 
@@ -30,10 +31,15 @@ export const AppLayout = ({ children }) => {
         onRefreshHealth={fetchHealth}
         isCheckingHealth={isCheckingHealth}
       />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {React.cloneElement(children, { serverStatus, onRefreshHealth: fetchHealth, isCheckingHealth })}
+      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24">
+        {React.cloneElement(children, {
+          serverStatus,
+          onRefreshHealth: fetchHealth,
+          isCheckingHealth,
+        })}
       </main>
-      <Footer />
+      {!hideFooter && <Footer />}
+      <BottomNav />
     </div>
   );
 };
