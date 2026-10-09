@@ -1,0 +1,26 @@
+{
+  "name": "lifelink-monorepo",
+  "version": "1.0.0",
+  "description": "LifeLink - QR-based Emergency Health Information Access System by Team LifeSync",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "start": "npm run start --prefix server",
+    "build": "npm run build --prefix client",
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client"
+  },
+  "keywords": [
+    "lifelink",
+    "emergency-health",
+    "qr-code",
+    "mern",
+    "healthcare"
+  ],
+  "author": "LifeSync",
+  "license": "ISC",
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
