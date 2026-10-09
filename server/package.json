@@ -7,13 +7,14 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "node test/health.test.js && node test/auth.test.js && node test/patientProfile.test.js && node test/qr.test.js && node test/doctorVerificationAndAccess.test.js && node test/identityVerificationCompliance.test.js",
+    "test": "node test/health.test.js && node test/auth.test.js && node test/patientProfile.test.js && node test/qr.test.js && node test/doctorVerificationAndAccess.test.js && node test/identityVerificationCompliance.test.js && node test/e2eQualityReview.test.js",
     "test:health": "node test/health.test.js",
     "test:auth": "node test/auth.test.js",
     "test:profile": "node test/patientProfile.test.js",
     "test:qr": "node test/qr.test.js",
     "test:verification": "node test/doctorVerificationAndAccess.test.js",
-    "test:compliance": "node test/identityVerificationCompliance.test.js"
+    "test:compliance": "node test/identityVerificationCompliance.test.js",
+    "test:e2e": "node test/e2eQualityReview.test.js"
   },
   "keywords": [
     "lifelink",
