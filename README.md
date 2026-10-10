@@ -123,6 +123,51 @@ Or run separately:
 
 ---
 
+## 📱 Android Packaging & Deployment Guide (Capacitor)
+
+The LifeLink web client is configured for native Android packaging using **Capacitor 8**:
+
+* **Application Name:** `LifeLink`
+* **Application ID / Package:** `com.lifesync.lifelink`
+* **Web Output Directory:** `dist`
+* **Hardware Permissions:** Camera enabled (`android.permission.CAMERA`) in `client/android/app/src/main/AndroidManifest.xml` for real-time QR scanning.
+
+### 🌐 Network & API Configuration for Android
+
+> [!IMPORTANT]
+> **Understanding API Endpoints Across Devices:**
+> * **Browser on PC:** `http://localhost:5000/api` works because the frontend and backend are on the same machine.
+> * **Android Emulator:** Use `http://10.0.2.2:5000/api` (Android loopback address pointing to host PC).
+> * **Physical Android Phone (Local Wi-Fi):** Use `http://<YOUR_PC_LAN_IP>:5000/api` (e.g. `http://192.168.1.50:5000/api`). Ensure your PC and phone are on the same Wi-Fi and PC firewall allows port 5000.
+> * **Production Phone Deployment:** Set `VITE_API_BASE_URL` in `client/.env` to your public secure backend domain (e.g. `https://api.lifelink.app/api`).
+> * **Never** ship `localhost` in production, and never bundle database credentials or secrets in the mobile app.
+
+### 🛠️ Step-by-Step Android Build Commands
+
+```powershell
+# 1. Build the React web distribution assets
+npm run build --prefix client
+
+# 2. Sync web assets and plugins to the native Android project
+npx cap sync android --prefix client
+
+# 3. Open the project in Android Studio
+npx cap open android --prefix client
+```
+
+### 📦 Building & Installing the Debug APK in Android Studio
+
+1. In Android Studio, wait for Gradle sync to complete.
+2. Select **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
+3. Once the build completes, locate the APK at:
+   `client/android/app/build/outputs/apk/debug/app-debug.apk`
+4. Connect your Android phone with **USB Debugging** enabled, and click **Run 'app'** (Green Play button) or install directly via ADB:
+   ```powershell
+   adb install client/android/app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+---
+
 ## 🔒 Identity Verification & Compliance Architecture
 
 LifeLink incorporates strict privacy and identity verification safety policies:

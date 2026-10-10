@@ -9,6 +9,9 @@
     "dev:client": "npm run dev --prefix client",
     "start": "npm run start --prefix server",
     "build": "npm run build --prefix client",
+    "cap:build": "npm run cap:build --prefix client",
+    "cap:sync": "npm run cap:sync --prefix client",
+    "cap:open": "npm run cap:open --prefix client",
     "install:all": "npm install && npm install --prefix server && npm install --prefix client"
   },
   "keywords": [
