@@ -48,30 +48,23 @@ export const AccessResult = () => {
 
   // Merge resolved patient data with fallback structure for complete rendering
   const patient = {
-    fullName: resolvedPatient?.fullName || defaultPatientData.fullName || 'Vaishnavi Kale',
-    lifeLinkId: resolvedPatient?.lifeLinkId || defaultPatientData.lifeLinkId || 'LK987654321',
-    age: resolvedPatient?.age || defaultPatientData.age || 26,
-    gender: resolvedPatient?.gender || defaultPatientData.gender || 'Female',
-    bloodGroup: resolvedPatient?.bloodGroup || defaultPatientData.medicalProfile?.bloodGroup || 'B+ Positive',
-    bloodGroupShort: resolvedPatient?.bloodGroupShort || defaultPatientData.medicalProfile?.bloodGroupShort || 'B+',
-    allergies: resolvedPatient?.allergies || defaultPatientData.medicalProfile?.allergies || ['Penicillin', 'Peanuts', 'Sulfa Drugs'],
-    medicalHistory: resolvedPatient?.medicalHistory || defaultPatientData.medicalProfile?.medicalHistory || ['Type 1 Diabetes', 'Mild Asthma'],
-    currentMedications: resolvedPatient?.currentMedications || defaultPatientData.medicalProfile?.currentMedications || ['Insulin Glargine 20u OD', 'Salbutamol Inhaler PRN'],
-    surgicalHistory: resolvedPatient?.surgicalHistory || defaultPatientData.medicalProfile?.surgicalHistory || ['Appendectomy (2019)'],
+    fullName: resolvedPatient?.fullName || defaultPatientData.fullName || 'Registered Patient',
+    lifeLinkId: resolvedPatient?.lifeLinkId || defaultPatientData.lifeLinkId || 'N/A',
+    age: resolvedPatient?.age ?? defaultPatientData.age ?? null,
+    gender: resolvedPatient?.gender || defaultPatientData.gender || '',
+    bloodGroup: resolvedPatient?.bloodGroup || defaultPatientData.medicalProfile?.bloodGroup || 'Not specified',
+    bloodGroupShort: resolvedPatient?.bloodGroupShort || defaultPatientData.medicalProfile?.bloodGroupShort || '',
+    allergies: resolvedPatient?.allergies || defaultPatientData.medicalProfile?.allergies || [],
+    medicalHistory: resolvedPatient?.medicalHistory || defaultPatientData.medicalProfile?.medicalHistory || [],
+    currentMedications: resolvedPatient?.currentMedications || defaultPatientData.medicalProfile?.currentMedications || [],
+    surgicalHistory: resolvedPatient?.surgicalHistory || defaultPatientData.medicalProfile?.surgicalHistory || [],
     emergencyContact: resolvedPatient?.emergencyContact || defaultPatientData.medicalProfile?.emergencyContact || {
-      name: 'Rohan Kale',
-      relationship: 'Brother',
-      phone: '+91 98765 43210',
+      name: 'None provided',
+      relationship: '',
+      phone: '',
     },
-    fundingContact: resolvedPatient?.fundingContact || defaultPatientData.medicalProfile?.fundingContact || {
-      provider: 'Star Health & Allied Insurance',
-      policyNumber: 'SH-8849204-EXP26',
-      tpaHelpdesk: '1800-425-2255',
-    },
-    labReports: resolvedPatient?.labReports || defaultPatientData.medicalProfile?.labReports || [
-      { id: '1', name: 'HbA1c & Blood Glucose Profile', date: '12 Jan 2026', hospital: 'Ruby Hall Clinic, Pune', status: 'Normal' },
-      { id: '2', name: 'Comprehensive Lipid Panel', date: '04 Oct 2025', hospital: 'Sahyadri Hospital', status: 'Optimal' },
-    ],
+    fundingContact: resolvedPatient?.fundingContact || defaultPatientData.medicalProfile?.fundingContact || null,
+    labReports: resolvedPatient?.labReports || defaultPatientData.medicalProfile?.labReports || [],
   };
 
   return (

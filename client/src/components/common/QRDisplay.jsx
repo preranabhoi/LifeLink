@@ -4,9 +4,9 @@ import { HeartPulse, Download, Check, Shield } from 'lucide-react';
 import Button from './Button';
 
 export const QRDisplay = ({
-  value = 'https://lifelink.app/emergency/LK987654321',
-  patientName = 'Vaishnavi Kale',
-  lifeLinkId = 'LK987654321',
+  value = 'https://lifelink.app/emergency/demo',
+  patientName = '',
+  lifeLinkId = '',
   size = 220,
   showDownload = true,
   showEmblem = true,
@@ -65,12 +65,14 @@ export const QRDisplay = ({
       {/* Patient Name & LifeLink ID Badge */}
       <div className="mt-3 text-center">
         <h4 className="text-base font-bold text-slate-900 tracking-tight">
-          {patientName}
+          {patientName || 'LifeLink Health QR'}
         </h4>
-        <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center justify-center gap-1.5 font-mono">
-          <Shield className="w-3.5 h-3.5 text-lifelink-600" />
-          LifeLink ID: <span className="text-lifelink-700 font-bold">{lifeLinkId}</span>
-        </p>
+        {lifeLinkId ? (
+          <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center justify-center gap-1.5 font-mono">
+            <Shield className="w-3.5 h-3.5 text-lifelink-600" />
+            LifeLink ID: <span className="text-lifelink-700 font-bold">{lifeLinkId}</span>
+          </p>
+        ) : null}
       </div>
 
       {/* Download Action */}

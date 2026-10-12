@@ -3,6 +3,9 @@ import { EmergencyProfile } from '../models/EmergencyProfile.js';
 import { User } from '../models/User.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
+// In-memory decoupled store for testing or offline demonstrations
+export const decoupledProfiles = new Map();
+
 /**
  * @desc    Get logged in patient's profile and medical data
  * @route   GET /api/patient/profile
@@ -14,38 +17,34 @@ export const getPatientProfile = async (req, res) => {
 
     // Check if database is connected
     if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+      const cached = decoupledProfiles.get(String(userId));
+      if (cached) {
+        return sendSuccess(res, cached, 'Patient profile retrieved successfully (decoupled mode).');
+      }
+
       return sendSuccess(
         res,
         {
           user: req.user,
           medicalProfile: {
-            bloodGroup: 'B+ Positive',
-            bloodGroupShort: 'B+',
-            allergies: ['Penicillin', 'Sulfa Drugs'],
-            medicalHistory: ['Asthma', 'Hypothyroidism'],
-            majorConditions: ['Asthma', 'Hypothyroidism'],
-            currentMedications: ['Thyronorm 50mcg (Daily)', 'Ventolin Inhaler'],
-            surgicalHistory: ['Appendectomy (2018)'],
+            bloodGroup: '',
+            bloodGroupShort: '',
+            allergies: [],
+            medicalHistory: [],
+            majorConditions: [],
+            currentMedications: [],
+            surgicalHistory: [],
             emergencyContact: {
-              name: 'Kale Family',
-              relationship: 'Immediate Family / Parents',
-              phone: '+91 98765 43210',
+              name: '',
+              relationship: '',
+              phone: '',
             },
             fundingContact: {
-              provider: 'Star Health & Allied Insurance',
-              policyNumber: 'SH-8849204-EXP26',
-              tpaHelpdesk: '1800-425-2255',
+              provider: '',
+              policyNumber: '',
+              tpaHelpdesk: '',
             },
-            labReports: [
-              {
-                _id: 'lr_demo_1',
-                name: 'Thyroid Function Panel (T3, T4, TSH)',
-                date: '2025-07-15',
-                hospital: 'City Care Lab',
-                status: 'Normal',
-                isPlaceholderDemo: true,
-              },
-            ],
+            labReports: [],
           },
         },
         'Patient profile retrieved successfully (decoupled mode).'
@@ -150,6 +149,11 @@ export const updatePatientMedicalProfile = async (req, res) => {
       fundingContact: fundingContact || {},
       labReports: Array.isArray(labReports) ? labReports : [],
     };
+
+    decoupledProfiles.set(String(userId), {
+      user: updatedUser,
+      medicalProfile: updatedProfile,
+    });
 
     return sendSuccess(
       res,
@@ -290,9 +294,17 @@ export const addLabReportRecord = async (req, res) => {
   };
 
   if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    const reportItem = { _id: `lr_${Date.now()}`, ...newReport };
+    const cached = decoupledProfiles.get(String(userId));
+    if (cached && cached.medicalProfile) {
+      if (!Array.isArray(cached.medicalProfile.labReports)) {
+        cached.medicalProfile.labReports = [];
+      }
+      cached.medicalProfile.labReports.push(reportItem);
+    }
     return sendSuccess(
       res,
-      { report: { _id: `lr_${Date.now()}`, ...newReport } },
+      { report: reportItem },
       'Lab report record added in decoupled mode.',
       201
     );

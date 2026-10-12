@@ -60,7 +60,16 @@ app.use('/api', apiLimiter);
 // Mount Master API Router under /api
 app.use('/api', apiRouter);
 
-// Root Index route for API metadata greeting
+// Root & Health check routes for cloud hosting probes (Render, Railway, etc.)
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    uptime: process.uptime(),
+    timestamp: new Date().toISOString(),
+    service: 'LifeLink API',
+  });
+});
+
 app.get('/', (req, res) => {
   res.json({
     name: 'LifeLink API',
@@ -71,6 +80,7 @@ app.get('/', (req, res) => {
     endpoints: {
       health: '/api/health',
       database: '/api/health/db',
+      cloudProbe: '/health',
     },
     env: getSafeEnvConfig(),
   });

@@ -12,28 +12,34 @@ import {
   Loader2,
   CheckCircle2,
   Lock,
+  Upload,
+  Image,
 } from 'lucide-react';
 import Button from './Button';
 import Input from './Input';
 import Card from './Card';
 
 const SCANNER_REGION_ID = 'lifelink-html5-qr-reader';
+const FILE_REGION_ID = 'lifelink-html5-file-reader';
 
 export const QRScanner = ({
   onScanSuccess,
   isResolving = false,
   role = 'paramedic',
-  demoToken = 'LLQR_DEMO_PATIENT_TOKEN_SECURE_HASH_VAL',
+  demoToken = '',
 }) => {
   const [isScanning, setIsScanning] = useState(false);
   const [isInitializing, setIsInitializing] = useState(false);
+  const [isFileScanning, setIsFileScanning] = useState(false);
   const [cameraError, setCameraError] = useState(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [manualInput, setManualInput] = useState('');
   const [validationError, setValidationError] = useState('');
+  const [fileError, setFileError] = useState('');
 
   const html5QrCodeRef = useRef(null);
   const isMountedRef = useRef(true);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -76,6 +82,7 @@ export const QRScanner = ({
     setCameraError(null);
     setPermissionDenied(false);
     setValidationError('');
+    setFileError('');
     setIsInitializing(true);
 
     try {
@@ -101,7 +108,7 @@ export const QRScanner = ({
       };
 
       await scanner.start(
-        { facingMode: 'environment' }, // Prefer back/environment camera on phones
+        { facingMode: 'environment' }, // Prefer rear/environment camera on phones
         config,
         (decodedText) => {
           // Successful QR scan
@@ -143,18 +150,18 @@ export const QRScanner = ({
         errString.includes('DevicesNotFoundError')
       ) {
         setCameraError(
-          'No camera detected on this device. Use the manual test mode below for phone or desktop demonstration.'
+          'No camera detected on this device. You can upload an image file of the QR or use manual code verification below.'
         );
       } else if (
         errString.includes('NotReadableError') ||
         errString.includes('TrackStartError')
       ) {
         setCameraError(
-          'Camera is in use by another app. Please close other camera apps and retry.'
+          'Camera is in use by another application. Please close other camera apps and retry.'
         );
       } else {
         setCameraError(
-          `Unable to access camera: ${err?.message || 'Check browser permissions or use manual test mode.'}`
+          `Unable to access camera: ${err?.message || 'Check browser permissions or upload an image file below.'}`
         );
       }
     }
@@ -182,6 +189,45 @@ export const QRScanner = ({
   };
 
   /**
+   * Handle QR scanning from an image file uploaded by user
+   */
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Do not send file to backend - decode locally in browser using html5-qrcode
+    setIsFileScanning(true);
+    setFileError('');
+    setValidationError('');
+
+    try {
+      const fileScanner = new Html5Qrcode(FILE_REGION_ID, {
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        verbose: false,
+      });
+
+      const decodedText = await fileScanner.scanFile(file, false);
+      await fileScanner.clear();
+
+      const token = extractToken(decodedText);
+      if (!token) {
+        setFileError('Could not decode a valid LifeLink QR token from this image.');
+        return;
+      }
+
+      if (onScanSuccess) {
+        onScanSuccess(token);
+      }
+    } catch (err) {
+      console.warn('File QR scan failed:', err);
+      setFileError('No QR code detected in the selected image. Please ensure the QR code is clearly visible and in focus.');
+    } finally {
+      setIsFileScanning(false);
+      if (e.target) e.target.value = '';
+    }
+  };
+
+  /**
    * Handle Manual Token Input Form Submission
    */
   const handleManualSubmit = (e) => {
@@ -197,18 +243,20 @@ export const QRScanner = ({
     }
   };
 
-  /**
-   * Handle 1-Click Fast Simulation Scan
-   */
-  const handleDemoQuickScan = (tokenToUse) => {
-    setValidationError('');
-    if (onScanSuccess) {
-      onScanSuccess(tokenToUse || demoToken);
-    }
-  };
-
   return (
     <div className="space-y-4">
+      {/* Hidden DOM element for local image file decoding */}
+      <div id={FILE_REGION_ID} className="hidden" />
+
+      {/* Hidden file input for gallery upload */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        accept="image/*"
+        onChange={handleFileUpload}
+        className="hidden"
+      />
+
       {/* 1. Camera Viewfinder Area */}
       <div className="relative w-full aspect-square max-h-[360px] bg-slate-950 rounded-3xl overflow-hidden shadow-xl border-2 border-slate-800 flex flex-col items-center justify-center p-4">
         {/* html5-qrcode DOM Target Element */}
@@ -221,7 +269,7 @@ export const QRScanner = ({
         {!isScanning && (
           <div className="flex flex-col items-center justify-center text-center p-6 space-y-3 z-10">
             <div className="w-16 h-16 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-400">
-              {isInitializing ? (
+              {isInitializing || isFileScanning ? (
                 <Loader2 className="w-8 h-8 animate-spin text-lifelink-400" />
               ) : (
                 <Camera className="w-8 h-8 text-slate-300" />
@@ -230,24 +278,41 @@ export const QRScanner = ({
 
             <div>
               <h3 className="text-sm font-bold text-white">
-                {isInitializing ? 'Requesting Camera...' : 'Camera Inactive'}
+                {isInitializing
+                  ? 'Requesting Camera...'
+                  : isFileScanning
+                  ? 'Scanning Image File...'
+                  : 'Scanner Ready'}
               </h3>
               <p className="text-xs text-slate-400 max-w-xs mt-1">
                 {isInitializing
-                  ? 'Please grant camera permission if prompted by browser.'
-                  : 'Tap below to activate your phone camera and scan emergency health QR.'}
+                  ? 'Please grant camera access when prompted by your browser.'
+                  : isFileScanning
+                  ? 'Decoding QR code from image locally...'
+                  : 'Scan patient emergency QR via phone camera or upload a saved QR photo.'}
               </p>
             </div>
 
-            <div className="pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
               <Button
                 variant="primary"
                 size="md"
-                disabled={isInitializing || isResolving}
+                disabled={isInitializing || isResolving || isFileScanning}
                 icon={isInitializing ? Loader2 : Camera}
                 onClick={startCameraScanner}
               >
                 {isInitializing ? 'Connecting Camera...' : 'Start Camera Scanner'}
+              </Button>
+
+              <Button
+                variant="outline"
+                size="md"
+                disabled={isInitializing || isResolving || isFileScanning}
+                icon={isFileScanning ? Loader2 : Upload}
+                onClick={() => fileInputRef.current?.click()}
+                className="bg-slate-900 text-slate-200 border-slate-700 hover:bg-slate-800"
+              >
+                {isFileScanning ? 'Scanning File...' : 'Upload QR Image'}
               </Button>
             </div>
           </div>
@@ -291,9 +356,9 @@ export const QRScanner = ({
           <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center z-30 p-6 text-center space-y-3">
             <Loader2 className="w-10 h-10 text-lifelink-400 animate-spin" />
             <div>
-              <p className="text-sm font-bold text-white">Validating QR Token...</p>
+              <p className="text-sm font-bold text-white">Validating QR Token with Gateway...</p>
               <p className="text-xs text-slate-400 mt-0.5">
-                Verifying scanner authorization & retrieving emergency profile
+                Verifying authorized responder permissions &amp; fetching emergency triage record
               </p>
             </div>
           </div>
@@ -310,11 +375,11 @@ export const QRScanner = ({
                 Camera Access Blocked
               </h4>
               <p className="text-xs text-rose-700 mt-0.5 leading-relaxed">
-                Your browser blocked camera permissions. To fix:
+                Your browser blocked camera permissions. To resolve:
                 <br />
-                • On Android Chrome: Tap the lock icon in the address bar &gt; Permissions &gt; Camera &gt; Allow.
+                • On Android Chrome: Tap the tune/lock icon in the address bar &gt; Permissions &gt; Camera &gt; Allow.
                 <br />
-                • Or use the <strong>Manual Test Mode</strong> below for instant phone demo testing.
+                • Or use <strong>Upload QR Image</strong> above, or <strong>Manual Code Entry</strong> below.
               </p>
             </div>
           </div>
@@ -331,26 +396,32 @@ export const QRScanner = ({
         </Card>
       )}
 
-      {/* 3. Manual Fallback & Demo Mode (Requirement 8) */}
+      {fileError && (
+        <Card className="p-3 border border-rose-200 bg-rose-50 flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <p className="text-xs text-rose-700">{fileError}</p>
+        </Card>
+      )}
+
+      {/* 3. Manual Fallback Mode (Zero Authorization Bypass) */}
       <Card className="p-4 border border-slate-200 space-y-3 bg-white">
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-            Manual Test Mode (Phone & Desktop Demo)
+            Manual Code Entry (Secure Fallback)
           </h4>
           <span className="text-[10px] font-mono bg-lifelink-50 text-lifelink-700 px-2 py-0.5 rounded font-bold border border-lifelink-200">
-            Zero-Bypass Auth
+            Server Auth Enforced
           </span>
         </div>
 
         <p className="text-xs text-slate-500 leading-relaxed">
-          If camera is unavailable on your test device, enter the QR token manually.
-          The token will be verified through the secure server-side authorization gate.
+          If camera scanning is unavailable or responder is working with a physical printout, enter the emergency token or LifeLink ID manually below.
         </p>
 
         <form onSubmit={handleManualSubmit} className="space-y-2.5">
           <div className="flex gap-2">
             <Input
-              placeholder="e.g. LLQR_9a8f... or LK987654321"
+              placeholder="e.g. LLQR_... or LK98765432"
               value={manualInput}
               onChange={(e) => {
                 setManualInput(e.target.value);
@@ -371,21 +442,6 @@ export const QRScanner = ({
             </Button>
           </div>
         </form>
-
-        {/* Fast 1-Click Simulation Button */}
-        <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-          <Button
-            variant="outline"
-            size="sm"
-            fullWidth
-            disabled={isResolving}
-            icon={Sparkles}
-            onClick={() => handleDemoQuickScan(demoToken)}
-            className="text-xs"
-          >
-            {isResolving ? 'Verifying with Backend...' : '1-Click Scan Demo Patient QR'}
-          </Button>
-        </div>
       </Card>
     </div>
   );

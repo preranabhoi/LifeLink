@@ -95,9 +95,9 @@ export const MedicalInfoForm = () => {
 
           setFullName(user.fullName || patientData.fullName || '');
           setDateOfBirth(user.dateOfBirth || patientData.dateOfBirth || '');
-          setGender(user.gender || patientData.gender || 'Female');
+          setGender(user.gender || patientData.gender || '');
 
-          setBloodGroup(med.bloodGroup || patientData.medicalProfile?.bloodGroup || 'B+ Positive');
+          setBloodGroup(med.bloodGroup || patientData.medicalProfile?.bloodGroup || '');
           setAllergies(med.allergies || patientData.medicalProfile?.allergies || []);
           setMedicalHistory(
             (med.medicalHistory || patientData.medicalProfile?.medicalHistory || []).join(', ')
@@ -131,8 +131,8 @@ export const MedicalInfoForm = () => {
         const med = patientData.medicalProfile || {};
         setFullName(patientData.fullName || '');
         setDateOfBirth(patientData.dateOfBirth || '');
-        setGender(patientData.gender || 'Female');
-        setBloodGroup(med.bloodGroup || 'B+ Positive');
+        setGender(patientData.gender || '');
+        setBloodGroup(med.bloodGroup || '');
         setAllergies(med.allergies || []);
         setMedicalHistory((med.medicalHistory || []).join(', '));
         setCurrentMedications((med.currentMedications || []).join('\n'));
@@ -293,7 +293,7 @@ export const MedicalInfoForm = () => {
               label="Full Name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g. Vaishnavi Kale"
+              placeholder="e.g. Full Legal Name"
               required
             />
             <Input
@@ -436,7 +436,7 @@ export const MedicalInfoForm = () => {
               onChange={(e) =>
                 setEmergencyContact({ ...emergencyContact, name: e.target.value })
               }
-              placeholder="e.g. Kale Family"
+              placeholder="e.g. Spouse, Parent, or Guardian"
               required
             />
             <Input

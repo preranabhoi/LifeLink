@@ -16,6 +16,33 @@ body {
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: none;
+}
+
+/* Mobile Safe Area utilities for notched phones (Redmi, iPhone, etc.) */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Prevent double-tap zoom delay on touch targets */
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* Standalone PWA mode tweaks */
+@media all and (display-mode: standalone) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input, textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 /* Custom subtle scrollbar */

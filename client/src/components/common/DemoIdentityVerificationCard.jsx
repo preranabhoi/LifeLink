@@ -86,7 +86,7 @@ export const DemoIdentityVerificationCard = ({
             Identity Verification Status
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Prototype Identity Tier: <span className="font-mono font-bold text-slate-700">{user.fullName || 'Vaishnavi Kale'}</span>
+            Prototype Identity Tier: <span className="font-mono font-bold text-slate-700">{user.fullName || 'Registered User'}</span>
           </p>
         </div>
 

@@ -413,7 +413,7 @@ export const login = async (req, res) => {
     const role = isSpecialAdmin ? 'admin' : isDoctor ? 'doctor' : isParamedic ? 'paramedic' : 'patient';
     const mockUser = {
       _id: generateValidMockId(),
-      fullName: isDoctor ? 'Dr. Amit Deshmukh' : isParamedic ? 'Rohit Patil' : 'Vaishnavi Kale',
+      fullName: isDoctor ? 'Dr. Amit Deshmukh' : isParamedic ? 'Rohit Patil' : 'Demo Patient',
       email: lowerIdentifier.includes('@') ? lowerIdentifier : 'demo.user@lifelink.app',
       mobileNumber: cleanIdentifier.startsWith('+91') ? cleanIdentifier : '+91 98765 43210',
       role,

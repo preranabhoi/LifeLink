@@ -64,7 +64,7 @@ async function runPatientProfileTests() {
     const regRes = await makeRequest(
       { path: '/api/auth/register/patient', method: 'POST' },
       {
-        fullName: 'Vaishnavi Kale Test',
+        fullName: 'Test Patient Alpha',
         mobileNumber: '+91 98765 00112',
         password: 'Password123!',
       }
@@ -100,14 +100,14 @@ async function runPatientProfileTests() {
     // Test 2: PUT /api/patient/profile saves and updates clinical records
     console.log('▶ Test 2: PUT /api/patient/profile saves blood group, allergies, medications, and contacts (200)');
     const updatePayload = {
-      fullName: 'Vaishnavi Kale Updated',
+      fullName: 'Test Patient Updated',
       bloodGroup: 'B+ Positive',
       allergies: ['Penicillin', 'Sulfa Drugs'],
       medicalHistory: ['Asthma', 'Hypothyroidism'],
       currentMedications: ['Thyronorm 50mcg (Daily)', 'Ventolin Inhaler'],
       surgicalHistory: ['Appendectomy (2018)'],
       emergencyContact: {
-        name: 'Kale Family',
+        name: 'Alpha Emergency Contact',
         relationship: 'Parents',
         phone: '+91 98765 43210',
       },

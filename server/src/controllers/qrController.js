@@ -244,36 +244,29 @@ export const resolveQR = async (req, res) => {
       res,
       {
         patient: {
-          fullName: 'Vaishnavi Kale',
-          lifeLinkId: 'LK987654321',
-          age: 26,
-          gender: 'Female',
+          fullName: 'Demo Patient',
+          lifeLinkId: 'LK98765432',
+          age: 30,
+          gender: 'Not specified',
           isIdentityVerified: false,
         },
         accessLevel: isDoctor ? 'Full Doctor Access' : 'Paramedic Emergency Summary',
         medicalProfile: {
-          bloodGroup: 'B+ Positive',
-          bloodGroupShort: 'B+',
-          allergies: ['Penicillin', 'Sulfa Drugs'],
-          majorConditions: ['Asthma', 'Hypothyroidism'],
-          currentMedications: ['Thyronorm 50mcg (Daily)', 'Ventolin Inhaler'],
+          bloodGroup: 'O+ Positive',
+          bloodGroupShort: 'O+',
+          allergies: ['No known allergies'],
+          majorConditions: [],
+          currentMedications: [],
           emergencyContact: {
-            name: 'Kale Family',
-            relationship: 'Parents',
-            phone: '+91 98765 43210',
+            name: 'Emergency Contact Person',
+            relationship: 'Family',
+            phone: '+91 98000 00000',
           },
           ...(isDoctor
             ? {
-                medicalHistory: ['Asthma', 'Hypothyroidism'],
-                surgicalHistory: ['Appendectomy (2018)'],
-                labReports: [
-                  {
-                    name: 'Thyroid Function Panel',
-                    hospital: 'City Care Lab',
-                    date: '2025-07-15',
-                    status: 'Normal',
-                  },
-                ],
+                medicalHistory: [],
+                surgicalHistory: [],
+                labReports: [],
               }
             : {}),
         },

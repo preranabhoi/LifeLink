@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="ll-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="50%" stop-color="#0066CC" />
+      <stop offset="100%" stop-color="#004C99" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <!-- App Icon Background Container with Smooth Rounded Corners -->
+  <rect width="512" height="512" rx="112" fill="url(#ll-bg)" />
+
+  <!-- Shield / Heart Center Contour -->
+  <g filter="url(#shadow)">
+    <!-- White Medical Cross -->
+    <rect x="216" y="116" width="80" height="280" rx="20" fill="#FFFFFF" />
+    <rect x="116" y="216" width="280" height="80" rx="20" fill="#FFFFFF" />
+  </g>
+
+  <!-- ECG Heartbeat Pulse Line Inside Cross -->
+  <path d="M140 256 H200 L220 200 L248 312 L276 224 L296 276 L312 256 H372" 
+        stroke="#E11D48" 
+        stroke-width="16" 
+        stroke-linecap="round" 
+        stroke-linejoin="round" />
+</svg>

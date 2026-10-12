@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0066CC" />
+    <title>LifeLink — Offline</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      }
+      body {
+        background-color: #F8FAFC;
+        color: #0F172A;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        padding: 24px;
+        text-align: center;
+      }
+      .card {
+        background: #FFFFFF;
+        border: 1px solid #E2E8F0;
+        border-radius: 24px;
+        padding: 32px 24px;
+        max-width: 420px;
+        width: 100%;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+      }
+      .icon-container {
+        width: 64px;
+        height: 64px;
+        background: #EFF6FF;
+        border: 1px solid #BFDBFE;
+        border-radius: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 20px;
+        color: #0066CC;
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 800;
+        color: #0F172A;
+        margin-bottom: 8px;
+        letter-spacing: -0.02em;
+      }
+      p {
+        font-size: 13px;
+        line-height: 1.5;
+        color: #64748B;
+        margin-bottom: 20px;
+      }
+      .notice {
+        background: #F1F5F9;
+        border-radius: 12px;
+        padding: 12px;
+        font-size: 11px;
+        color: #475569;
+        margin-bottom: 24px;
+        text-align: left;
+      }
+      .notice strong {
+        color: #0F172A;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 12px 20px;
+        background: #0066CC;
+        color: #FFFFFF;
+        font-size: 14px;
+        font-weight: 700;
+        border: none;
+        border-radius: 14px;
+        cursor: pointer;
+        text-decoration: none;
+        transition: background 0.15s ease;
+      }
+      .btn:hover {
+        background: #0052A3;
+      }
+      .btn:active {
+        transform: scale(0.98);
+      }
+      .badge {
+        display: inline-block;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #FEE2E2;
+        color: #DC2626;
+        margin-bottom: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="badge">No Internet Connection</div>
+      <div class="icon-container">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m2 2 20 20"/>
+          <path d="M8.5 16.5a5 5 0 0 1 7 0"/>
+          <path d="M5 12.5a10 10 0 0 1 6.5-2.5"/>
+          <path d="M19 12.5a10 10 0 0 0-3-2"/>
+          <path d="M1.5 8.5a15 15 0 0 1 10-2"/>
+          <path d="M22.5 8.5a15 15 0 0 0-5.5-2"/>
+          <line x1="12" y1="20" x2="12.01" y2="20"/>
+        </svg>
+      </div>
+      <h1>You are currently offline</h1>
+      <p>
+        LifeLink requires a secure internet connection to authenticate emergency responders, rotate QR tokens, and access live patient records.
+      </p>
+      <div class="notice">
+        <strong>Privacy & Security Notice:</strong><br />
+        To protect patient health privacy, medical records and authorization keys are never stored in unprotected shared browser caches.
+      </div>
+      <button class="btn" onclick="window.location.reload()">
+        Retry Connection
+      </button>
+    </div>
+  </body>
+</html>

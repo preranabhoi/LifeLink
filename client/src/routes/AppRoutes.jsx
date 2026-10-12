@@ -12,6 +12,8 @@ import ParamedicScanner from '../pages/ParamedicScanner';
 import AccessResult from '../pages/AccessResult';
 import AdminDoctorReview from '../pages/AdminDoctorReview';
 import Profile from '../pages/Profile';
+import AuditTrailScreen from '../pages/AuditTrailScreen';
+import PrivacySecurity from '../pages/PrivacySecurity';
 import NotFound from '../pages/NotFound';
 
 export const AppRoutes = () => {
@@ -155,7 +157,27 @@ export const AppRoutes = () => {
         }
       />
 
-      {/* 8. 404 Not Found Fallback */}
+      {/* 8. Audit Trail & Privacy Information */}
+      <Route
+        path="/audit-trail"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <AuditTrailScreen />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/privacy"
+        element={
+          <AppLayout>
+            <PrivacySecurity />
+          </AppLayout>
+        }
+      />
+
+      {/* 9. 404 Not Found Fallback */}
       <Route
         path="*"
         element={

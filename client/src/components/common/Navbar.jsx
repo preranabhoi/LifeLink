@@ -7,10 +7,17 @@ import {
   Ambulance,
   Database,
   RefreshCw,
+  Download,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
+export const Navbar = ({
+  serverStatus,
+  onRefreshHealth,
+  isCheckingHealth,
+  isInstallable = false,
+  onInstallApp,
+}) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { currentRole, switchRole } = useAuth();
@@ -101,13 +108,25 @@ export const Navbar = ({ serverStatus, onRefreshHealth, isCheckingHealth }) => {
             </button>
           </div>
 
-          {/* Database & Backend Status indicator */}
-          <button
-            onClick={onRefreshHealth}
-            disabled={isCheckingHealth}
-            title="Click to re-probe backend API & MongoDB status"
-            className="flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors"
-          >
+            {/* Install PWA Button */}
+            {isInstallable && (
+              <button
+                onClick={onInstallApp}
+                className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-lifelink-600 hover:bg-lifelink-700 text-white shadow-xs transition-colors"
+                title="Install LifeLink PWA"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Install</span>
+              </button>
+            )}
+
+            {/* Database & Backend Status indicator */}
+            <button
+              onClick={onRefreshHealth}
+              disabled={isCheckingHealth}
+              title="Click to re-probe backend API & MongoDB status"
+              className="flex items-center gap-2 px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors"
+            >
             {/* API dot */}
             <span
               className={`w-2 h-2 rounded-full ${

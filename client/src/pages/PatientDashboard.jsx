@@ -71,7 +71,7 @@ export const PatientDashboard = () => {
 
   return (
     <div className="max-w-xl mx-auto space-y-5 pb-20 px-2 sm:px-0">
-      {/* 1. Patient Profile Header matching Screenshot 3 */}
+      {/* 1. Patient Profile Header */}
       <Card className="p-4 sm:p-5 border border-slate-200">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3.5">
@@ -81,7 +81,9 @@ export const PatientDashboard = () => {
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
-                  {patientData.fullName}
+                  {patientData.fullName
+                    ? `Welcome, ${patientData.fullName.split(' ')[0]}`
+                    : 'Welcome to LifeLink'}
                 </h1>
                 <Badge
                   variant={patientData.identityVerificationStatus === 'demo_verified' ? 'green' : 'amber'}
@@ -94,10 +96,21 @@ export const PatientDashboard = () => {
                 </Badge>
               </div>
               <p className="text-xs font-semibold text-slate-500 font-mono mt-0.5">
-                LifeLink ID: <span className="text-lifelink-700 font-bold">{patientData.lifeLinkId}</span>
+                LifeLink ID:{' '}
+                <span className="text-lifelink-700 font-bold">
+                  {patientData.lifeLinkId || 'Pending Registration'}
+                </span>
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Age: {patientData.age || 26} • {patientData.gender || 'Female'}
+                {patientData.age || patientData.gender ? (
+                  <>
+                    {patientData.age ? `Age: ${patientData.age}` : ''}
+                    {patientData.age && patientData.gender ? ' • ' : ''}
+                    {patientData.gender || ''}
+                  </>
+                ) : (
+                  <span className="text-slate-400">Complete your profile to get started</span>
+                )}
                 <span className="text-slate-400 ml-1.5">• Demo verification only (Not verified by UIDAI)</span>
               </p>
             </div>
@@ -179,12 +192,23 @@ export const PatientDashboard = () => {
               </div>
               <div>
                 <p className="text-xs font-bold text-slate-700">Blood Group</p>
-                <p className="text-sm font-extrabold text-slate-900">{medicalProfile.bloodGroup || 'B+ Positive'}</p>
+                <p className="text-sm font-extrabold text-slate-900">
+                  {medicalProfile.bloodGroup || 'Not specified'}
+                </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-extrabold text-xs border border-rose-100">
-              {medicalProfile.bloodGroupShort || 'B+'}
-            </span>
+            {medicalProfile.bloodGroup ? (
+              <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-extrabold text-xs border border-rose-100">
+                {medicalProfile.bloodGroupShort || medicalProfile.bloodGroup}
+              </span>
+            ) : (
+              <Link
+                to="/medical-info"
+                className="text-xs text-lifelink-600 font-bold hover:underline"
+              >
+                + Add
+              </Link>
+            )}
           </div>
 
           {/* Allergies */}
@@ -196,7 +220,7 @@ export const PatientDashboard = () => {
               <p className="text-xs font-bold text-slate-700">Allergies</p>
               <div className="flex flex-wrap gap-1.5 mt-1">
                 {(medicalProfile.allergies || []).length === 0 ? (
-                  <span className="text-xs text-slate-400 italic">No allergies specified</span>
+                  <span className="text-xs text-slate-400 italic">No allergies recorded</span>
                 ) : (
                   (medicalProfile.allergies || []).map((allergy, idx) => (
                     <span
@@ -288,66 +312,89 @@ export const PatientDashboard = () => {
         <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 px-1">
           Emergency Contact
         </h3>
-        <Card className="p-4 border border-slate-200">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                <Phone className="w-5 h-5" />
+        {medicalProfile.emergencyContact?.name ? (
+          <Card className="p-4 border border-slate-200">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Phone className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500 font-semibold">
+                    {medicalProfile.emergencyContact.relationship || 'Emergency Contact'}
+                  </p>
+                  <p className="text-sm font-bold text-slate-900">
+                    {medicalProfile.emergencyContact.name}
+                  </p>
+                  <p className="text-xs font-semibold text-slate-700 font-mono">
+                    {medicalProfile.emergencyContact.phone}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs text-slate-500 font-semibold">
-                  {medicalProfile.emergencyContact?.relationship || 'Family Contact'}
-                </p>
-                <p className="text-sm font-bold text-slate-900">
-                  {medicalProfile.emergencyContact?.name || 'Kale Family'}
-                </p>
-                <p className="text-xs font-semibold text-slate-700 font-mono">
-                  {medicalProfile.emergencyContact?.phone || '+91 98765 43210'}
-                </p>
-              </div>
-            </div>
 
-            {medicalProfile.emergencyContact?.phone && (
-              <a
-                href={`tel:${medicalProfile.emergencyContact.phone}`}
-                className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm hover:bg-emerald-700 transition-colors"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                Call
-              </a>
-            )}
-          </div>
-        </Card>
+              {medicalProfile.emergencyContact.phone && (
+                <a
+                  href={`tel:${medicalProfile.emergencyContact.phone}`}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm hover:bg-emerald-700 transition-colors"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  Call
+                </a>
+              )}
+            </div>
+          </Card>
+        ) : (
+          <Card className="p-4 border border-dashed border-slate-300 text-center space-y-2 bg-slate-50/50">
+            <Phone className="w-6 h-6 text-slate-400 mx-auto" />
+            <p className="text-xs text-slate-500 font-medium">No emergency contact added yet.</p>
+            <Link
+              to="/medical-info"
+              className="inline-flex items-center gap-1 text-xs font-bold text-lifelink-600 hover:text-lifelink-700"
+            >
+              + Add Emergency Contact
+            </Link>
+          </Card>
+        )}
       </div>
 
       {/* 5. Funding / Insurance Contact Section */}
       <div className="space-y-2">
         <h3 className="text-sm font-bold uppercase tracking-wider text-slate-500 px-1">
-          Funding & Insurance Contact
+          Funding &amp; Insurance Contact
         </h3>
-        <Card className="p-4 border border-slate-200 bg-slate-50/50">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-lifelink-50 text-lifelink-600 flex items-center justify-center shrink-0 mt-0.5">
-              <CreditCard className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold text-slate-900">
-                  {medicalProfile.fundingContact?.provider || 'Star Health & Allied Insurance'}
-                </p>
-                <Badge variant="green" size="sm">
-                  Active Cover
-                </Badge>
+        {medicalProfile.fundingContact?.provider ? (
+          <Card className="p-4 border border-slate-200 bg-slate-50/50">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-lifelink-50 text-lifelink-600 flex items-center justify-center shrink-0 mt-0.5">
+                <CreditCard className="w-5 h-5" />
               </div>
-              <p className="text-xs text-slate-500 font-mono mt-0.5">
-                Policy: {medicalProfile.fundingContact?.policyNumber || 'SH-8849204-EXP26'}
-              </p>
-              <p className="text-[11px] text-slate-500 mt-1">
-                TPA Emergency Line: <span className="font-mono font-bold text-slate-700">{medicalProfile.fundingContact?.tpaHelpdesk || '1800-425-2255'}</span>
-              </p>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold text-slate-900">
+                    {medicalProfile.fundingContact.provider}
+                  </p>
+                  <Badge variant="green" size="sm">
+                    Active Cover
+                  </Badge>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5 font-mono">
+                  Policy: {medicalProfile.fundingContact.policyNumber || 'N/A'}
+                </p>
+              </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+        ) : (
+          <Card className="p-4 border border-dashed border-slate-300 text-center space-y-2 bg-slate-50/50">
+            <CreditCard className="w-6 h-6 text-slate-400 mx-auto" />
+            <p className="text-xs text-slate-500 font-medium">No health insurance or funding contact added.</p>
+            <Link
+              to="/medical-info"
+              className="inline-flex items-center gap-1 text-xs font-bold text-lifelink-600 hover:text-lifelink-700"
+            >
+              + Add Insurance Details
+            </Link>
+          </Card>
+        )}
       </div>
 
       {/* 6. Audit Trail Section */}

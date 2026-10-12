@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { MOCK_PATIENT, MOCK_DOCTOR, MOCK_PARAMEDIC } from '../data/mockData';
+import { EMPTY_PATIENT, MOCK_DOCTOR, MOCK_PARAMEDIC } from '../data/mockData';
 import { authService } from '../services/authService';
 
 const AuthContext = createContext(null);
@@ -23,7 +23,20 @@ export const AuthProvider = ({ children }) => {
 
   const [patientData, setPatientData] = useState(() => {
     const saved = localStorage.getItem('lifelink_patient_data');
-    return saved ? JSON.parse(saved) : MOCK_PATIENT;
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        const hasToken = Boolean(localStorage.getItem('lifelink_token'));
+        if (!hasToken || !parsed?.id) {
+          localStorage.removeItem('lifelink_patient_data');
+          return EMPTY_PATIENT;
+        }
+        return parsed;
+      } catch (e) {
+        return EMPTY_PATIENT;
+      }
+    }
+    return EMPTY_PATIENT;
   });
 
   const [doctorData, setDoctorData] = useState(MOCK_DOCTOR);
@@ -36,7 +49,9 @@ export const AuthProvider = ({ children }) => {
   }, [currentRole]);
 
   useEffect(() => {
-    localStorage.setItem('lifelink_patient_data', JSON.stringify(patientData));
+    if (patientData && patientData.fullName) {
+      localStorage.setItem('lifelink_patient_data', JSON.stringify(patientData));
+    }
   }, [patientData]);
 
   // Real or Simulated Login handler
@@ -59,7 +74,7 @@ export const AuthProvider = ({ children }) => {
 
           if (user.role === 'doctor') setDoctorData({ ...MOCK_DOCTOR, ...user });
           if (user.role === 'paramedic') setParamedicData({ ...MOCK_PARAMEDIC, ...user });
-          if (user.role === 'patient') setPatientData({ ...patientData, ...user });
+          if (user.role === 'patient') setPatientData({ ...EMPTY_PATIENT, ...user });
 
           setLoading(false);
           return { success: true, user };
@@ -75,6 +90,13 @@ export const AuthProvider = ({ children }) => {
     setCurrentRole(role);
     setIsAuthenticated(true);
     localStorage.setItem('lifelink_is_authenticated', 'true');
+    if (role === 'patient' && !patientData.fullName) {
+      setPatientData({
+        ...EMPTY_PATIENT,
+        fullName: 'Demo Patient',
+        lifeLinkId: 'LK-DEMO-001',
+      });
+    }
     setLoading(false);
     return { success: true, role };
   };
@@ -86,11 +108,14 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('lifelink_is_authenticated', 'true');
   };
 
-  // Logout handler (Requirement 6)
+  // Logout handler
   const logout = () => {
     setToken(null);
     setIsAuthenticated(false);
+    setPatientData(EMPTY_PATIENT);
     localStorage.removeItem('lifelink_token');
+    localStorage.removeItem('lifelink_patient_data');
+    localStorage.removeItem('lifelink_lock_notification_pref');
     localStorage.setItem('lifelink_is_authenticated', 'false');
   };
 

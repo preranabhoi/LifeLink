@@ -16,9 +16,7 @@ import {
   Calendar,
   Sparkles,
   Smartphone,
-  Bell,
-  BellOff,
-  Eye,
+  Image,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
@@ -27,120 +25,62 @@ import PageHeader from '../components/common/PageHeader';
 import QRDisplay from '../components/common/QRDisplay';
 import { useAuth } from '../context/AuthContext';
 import { qrService } from '../services/qrService';
-import { emergencyLockService } from '../services/emergencyLockService';
+import { usePWA } from '../hooks/usePWA';
 
 export const QRScreen = () => {
   const navigate = useNavigate();
   const { patientData } = useAuth();
+  const { isInstallable, installApp, isInstalled } = usePWA();
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
-  const [lockActionLoading, setLockActionLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [isNativePlatform, setIsNativePlatform] = useState(false);
-  const [lockNotificationEnabled, setLockNotificationEnabled] = useState(false);
+  const [downloadingWallpaper, setDownloadingWallpaper] = useState(false);
 
   const [qrInfo, setQrInfo] = useState({
     qrToken: '',
     qrStatus: 'active',
     qrPayload: '',
     qrLastGeneratedAt: null,
-    lifeLinkId: patientData.lifeLinkId || 'LK987654321',
+    lifeLinkId: patientData.lifeLinkId || '',
   });
 
   // Modal / Confirm state for token rotation / revocation
   const [showRevokeModal, setShowRevokeModal] = useState(false);
 
-  // Helper to render high-res base64 QR for native Android disk cache
-  const generateQRBase64 = async (payload) => {
-    try {
-      return await QRCode.toDataURL(payload, {
-        width: 400,
-        margin: 2,
-        color: {
-          dark: '#0A2540',
-          light: '#FFFFFF',
-        },
-        errorCorrectionLevel: 'H',
-      });
-    } catch (e) {
-      console.warn('Could not generate base64 QR for native cache:', e);
-      return '';
-    }
-  };
-
   // Fetch live QR token on mount
   const loadPatientQR = async () => {
     setLoading(true);
     setErrorMsg('');
-    const native = emergencyLockService.isNative();
-    setIsNativePlatform(native);
-
-    const savedPref = localStorage.getItem('lifelink_lock_notification_pref') === 'true';
-    setLockNotificationEnabled(savedPref);
 
     try {
       const res = await qrService.getMyQR();
       if (res?.success && res.data) {
         setQrInfo(res.data);
-
-        // Sync with native Android layer if running as installed app
-        if (native && res.data.qrStatus === 'active') {
-          const payload = res.data.qrPayload || JSON.stringify({ app: 'LifeLink', token: res.data.qrToken, v: 1 });
-          const base64 = await generateQRBase64(payload);
-          await emergencyLockService.setEmergencyQR({
-            qrPayload: payload,
-            qrToken: res.data.qrToken,
-            enableNotification: savedPref,
-            qrImageBase64: base64,
-          });
-        }
       } else {
         // Fallback for offline demo
         const fallbackToken = `LLQR_DEMO_${Math.random().toString(36).substring(2, 12).toUpperCase()}`;
         const fallbackPayload = JSON.stringify({ app: 'LifeLink', token: fallbackToken, v: 1 });
-        const fallbackData = {
+        setQrInfo({
           qrToken: fallbackToken,
           qrStatus: 'active',
           qrPayload: fallbackPayload,
           qrLastGeneratedAt: new Date().toISOString(),
-          lifeLinkId: patientData.lifeLinkId || 'LK987654321',
-        };
-        setQrInfo(fallbackData);
-
-        if (native) {
-          const base64 = await generateQRBase64(fallbackPayload);
-          await emergencyLockService.setEmergencyQR({
-            qrPayload: fallbackPayload,
-            qrToken: fallbackToken,
-            enableNotification: savedPref,
-            qrImageBase64: base64,
-          });
-        }
+          lifeLinkId: patientData.lifeLinkId || '',
+        });
       }
     } catch (err) {
       console.warn('Failed to load live QR token, using fallback:', err.message);
       const fallbackToken = `LLQR_DEMO_${Math.random().toString(36).substring(2, 12).toUpperCase()}`;
       const fallbackPayload = JSON.stringify({ app: 'LifeLink', token: fallbackToken, v: 1 });
-      const fallbackData = {
+      setQrInfo({
         qrToken: fallbackToken,
         qrStatus: 'active',
         qrPayload: fallbackPayload,
         qrLastGeneratedAt: new Date().toISOString(),
-        lifeLinkId: patientData.lifeLinkId || 'LK987654321',
-      };
-      setQrInfo(fallbackData);
-
-      if (native) {
-        const base64 = await generateQRBase64(fallbackPayload);
-        await emergencyLockService.setEmergencyQR({
-          qrPayload: fallbackPayload,
-          qrToken: fallbackToken,
-          enableNotification: savedPref,
-          qrImageBase64: base64,
-        });
-      }
+        lifeLinkId: patientData.lifeLinkId || '',
+      });
     } finally {
       setLoading(false);
     }
@@ -163,19 +103,9 @@ export const QRScreen = () => {
       const res = await qrService.regenerateQR();
       if (res?.success && res.data) {
         setQrInfo(res.data);
-        setSuccessMsg('Your Emergency Health QR has been regenerated with a new cryptographic token! Any previously printed/saved QR is now invalidated.');
-
-        // Update native Android emergency cache
-        if (emergencyLockService.isNative()) {
-          const payload = res.data.qrPayload || JSON.stringify({ app: 'LifeLink', token: res.data.qrToken, v: 1 });
-          const base64 = await generateQRBase64(payload);
-          await emergencyLockService.setEmergencyQR({
-            qrPayload: payload,
-            qrToken: res.data.qrToken,
-            enableNotification: lockNotificationEnabled,
-            qrImageBase64: base64,
-          });
-        }
+        setSuccessMsg(
+          'Your Emergency Health QR has been regenerated with a new cryptographic token! Any previously printed or saved QR is now invalidated.'
+        );
       }
     } catch (err) {
       setErrorMsg(err.message || 'Failed to rotate QR token. Please try again.');
@@ -193,13 +123,10 @@ export const QRScreen = () => {
       const res = await qrService.revokeQR();
       if (res?.success && res.data) {
         setQrInfo(res.data);
-        setSuccessMsg('Your Emergency Health QR has been revoked. Emergency responders will not be able to scan it until you regenerate a new one.');
+        setSuccessMsg(
+          'Your Emergency Health QR has been revoked. Emergency responders will not be able to scan it until you regenerate a new one.'
+        );
         setShowRevokeModal(false);
-
-        // Clear native emergency cache and dismiss lock-screen notification
-        if (emergencyLockService.isNative()) {
-          await emergencyLockService.clearEmergencyQR();
-        }
       }
     } catch (err) {
       setErrorMsg(err.message || 'Failed to revoke QR token.');
@@ -208,82 +135,87 @@ export const QRScreen = () => {
     }
   };
 
-  // Toggle lock-screen notification option
-  const handleToggleLockNotification = async () => {
-    if (isRevoked) return;
-    const nextState = !lockNotificationEnabled;
-    setLockActionLoading(true);
-    setErrorMsg('');
-    setSuccessMsg('');
-
+  // Download high-contrast Lock Screen Wallpaper
+  const handleDownloadWallpaper = async () => {
+    setDownloadingWallpaper(true);
     try {
-      if (!isNativePlatform) {
-        // Browser mode: update preference and show honest notice
-        setLockNotificationEnabled(nextState);
-        localStorage.setItem('lifelink_lock_notification_pref', String(nextState));
-        setSuccessMsg(
-          nextState
-            ? 'Lock-screen preference enabled! On an Android phone with the LifeLink app, this pins a tap-to-display emergency notification to the lock screen.'
-            : 'Lock-screen notification preference turned off.'
-        );
-        return;
-      }
+      // Create a canvas with high-contrast layout for mobile wallpaper / lock screen
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext('2d');
 
-      // Android Native mode
-      if (nextState) {
-        // Request POST_NOTIFICATIONS permission (Android 13+)
-        const permRes = await emergencyLockService.requestNotificationPermission();
-        const checkPerm = await emergencyLockService.checkNotificationPermission();
-        if (!checkPerm.granted && !permRes.granted) {
-          setErrorMsg('Notification permission was denied. Please allow notifications in Android Settings > Apps > LifeLink to enable the lock-screen shortcut.');
-          return;
+      // Background - Dark Navy
+      ctx.fillStyle = '#0F172A';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Top branding banner
+      ctx.fillStyle = '#0066CC';
+      ctx.fillRect(0, 0, canvas.width, 240);
+
+      // Header text
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 64px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('LifeLink — Emergency Health QR', canvas.width / 2, 140);
+
+      // Subheading
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '36px sans-serif';
+      ctx.fillText('In case of emergency, first responders scan with LifeLink', canvas.width / 2, 340);
+
+      // Generate QR Code onto temporary canvas
+      const qrDataUrl = await QRCode.toDataURL(displayPayload, {
+        width: 720,
+        margin: 2,
+        color: {
+          dark: '#0A2540',
+          light: '#FFFFFF',
+        },
+        errorCorrectionLevel: 'H',
+      });
+
+      const qrImg = new window.Image();
+      qrImg.onload = () => {
+        // Draw white container card
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.roundRect(140, 440, 800, 920, 48);
+        ctx.fill();
+
+        // Draw QR
+        ctx.drawImage(qrImg, 180, 480, 720, 720);
+
+        // Card footer text inside white box
+        ctx.fillStyle = '#0F172A';
+        ctx.font = 'bold 36px sans-serif';
+        ctx.fillText(patientData.fullName || 'Registered Patient', canvas.width / 2, 1260);
+
+        if (patientData.lifeLinkId) {
+          ctx.fillStyle = '#0066CC';
+          ctx.font = 'bold 32px monospace';
+          ctx.fillText(`ID: ${patientData.lifeLinkId}`, canvas.width / 2, 1315);
         }
-      }
 
-      const base64 = await generateQRBase64(displayPayload);
-      await emergencyLockService.setEmergencyQR({
-        qrPayload: displayPayload,
-        qrToken: qrInfo.qrToken,
-        enableNotification: nextState,
-        qrImageBase64: base64,
-      });
+        // Bottom disclaimer
+        ctx.fillStyle = '#64748B';
+        ctx.font = '30px sans-serif';
+        ctx.fillText('Encodes zero personal medical records directly.', canvas.width / 2, 1500);
+        ctx.fillText('Requires authorized first-responder credentials to resolve.', canvas.width / 2, 1550);
 
-      setLockNotificationEnabled(nextState);
-      localStorage.setItem('lifelink_lock_notification_pref', String(nextState));
-      setSuccessMsg(
-        nextState
-          ? 'Emergency lock-screen notification activated! A persistent "LifeLink Emergency QR — Tap to display" notification is now ready on your lock screen.'
-          : 'Emergency lock-screen notification disabled.'
-      );
+        // Download trigger
+        const link = document.createElement('a');
+        link.download = `LifeLink-LockScreen-Wallpaper-${patientData.lifeLinkId || 'QR'}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        setDownloadingWallpaper(false);
+        setSuccessMsg('Lock screen wallpaper image downloaded! Set this as your phone lock screen wallpaper for instant paramedic access.');
+      };
+      qrImg.src = qrDataUrl;
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to update lock-screen notification setting.');
-    } finally {
-      setLockActionLoading(false);
-    }
-  };
-
-  // Manually launch native EmergencyQRActivity for preview/testing
-  const handlePreviewLockScreen = async () => {
-    if (!isNativePlatform) {
-      setErrorMsg('The native lock-screen Activity can only be previewed on an Android phone or emulator running the LifeLink app.');
-      return;
-    }
-    if (isRevoked) {
-      setErrorMsg('Cannot preview lock-screen QR because the current code is revoked. Please reactivate your QR first.');
-      return;
-    }
-
-    try {
-      const base64 = await generateQRBase64(displayPayload);
-      await emergencyLockService.setEmergencyQR({
-        qrPayload: displayPayload,
-        qrToken: qrInfo.qrToken,
-        enableNotification: lockNotificationEnabled,
-        qrImageBase64: base64,
-      });
-      await emergencyLockService.launchEmergencyScreen();
-    } catch (err) {
-      setErrorMsg(err.message || 'Failed to launch native Emergency QR Activity.');
+      console.error('Wallpaper generation failed:', err);
+      setDownloadingWallpaper(false);
+      setErrorMsg('Could not generate wallpaper image. Try downloading standard QR.');
     }
   };
 
@@ -394,7 +326,7 @@ export const QRScreen = () => {
         )}
       </Card>
 
-      {/* 2. Priority 1-4: Android Emergency Lock-Screen Display Card */}
+      {/* 2. Web-First Emergency Access & Mobile PWA Guidance Card */}
       <Card className="p-5 border border-slate-200 shadow-sm bg-white space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -403,94 +335,61 @@ export const QRScreen = () => {
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Lock-Screen Emergency QR
+                Lock-Screen &amp; Phone Access
               </h3>
               <p className="text-xs text-slate-500">
-                Rapid access for first responders without unlocking phone
+                How to make your QR accessible to responders without unlocking
               </p>
             </div>
           </div>
-          <Badge variant={isNativePlatform ? 'green' : 'slate'} size="sm">
-            {isNativePlatform ? 'Android Native' : 'Browser Mode'}
+          <Badge variant={isInstalled ? 'green' : 'blue'} size="sm">
+            {isInstalled ? 'PWA Installed' : 'Mobile Web'}
           </Badge>
         </div>
 
-        {/* Feature Controls */}
-        <div className="space-y-3 pt-1">
-          {/* Toggle: Lock-Screen Notification */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              {lockNotificationEnabled ? (
-                <Bell className="w-4 h-4 text-lifelink-600 shrink-0 mt-0.5" />
-              ) : (
-                <BellOff className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-              )}
-              <div className="space-y-0.5">
-                <label
-                  htmlFor="lock-notification-toggle"
-                  className="text-xs font-semibold text-slate-800 cursor-pointer block"
-                >
-                  Enable Lock-Screen Notification
-                </label>
-                <p className="text-[11px] text-slate-500 leading-tight">
-                  Pins a privacy-conscious <span className="font-medium text-slate-700">"LifeLink Emergency QR — Tap to display"</span> alert to your phone's lock screen.
-                </p>
-              </div>
-            </div>
+        {/* Action Controls for Mobile Users */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+          {/* Download Lock Screen Wallpaper Button */}
+          <Button
+            variant="outline"
+            size="sm"
+            icon={downloadingWallpaper ? Loader2 : Image}
+            disabled={actionLoading || isRevoked || downloadingWallpaper}
+            onClick={handleDownloadWallpaper}
+            className="text-xs justify-center"
+          >
+            {downloadingWallpaper ? 'Generating Wallpaper...' : 'Download Lock-Screen Wallpaper'}
+          </Button>
 
-            <button
-              id="lock-notification-toggle"
-              type="button"
-              role="switch"
-              aria-checked={lockNotificationEnabled}
-              disabled={lockActionLoading || actionLoading || isRevoked}
-              onClick={handleToggleLockNotification}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-lifelink-500 focus:ring-offset-2 ${
-                lockNotificationEnabled ? 'bg-lifelink-600' : 'bg-slate-300'
-              } ${isRevoked ? 'opacity-50 cursor-not-allowed' : ''}`}
-            >
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                  lockNotificationEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Preview Native Activity Button (Android Only) */}
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
+          {/* Install PWA Prompt Button */}
+          {isInstallable && (
             <Button
-              variant="outline"
+              variant="primary"
               size="sm"
-              icon={Eye}
-              disabled={actionLoading || lockActionLoading || isRevoked || !isNativePlatform}
-              onClick={handlePreviewLockScreen}
-              className="text-xs"
+              icon={Download}
+              onClick={installApp}
+              className="text-xs justify-center"
             >
-              {isNativePlatform ? 'Preview Lock-Screen View' : 'Preview Available on Android APK'}
+              Add LifeLink to Home Screen
             </Button>
-          </div>
+          )}
         </div>
 
-        {/* Plain Language Security & Device Limitations Notice */}
+        {/* Plain Language Security & Device Explanation */}
         <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-3 space-y-1.5 text-[11px] text-slate-600">
           <div className="flex items-center gap-1.5 font-semibold text-slate-800 text-xs">
             <Info className="w-3.5 h-3.5 text-lifelink-600" />
-            <span>Device Settings & Privacy Policy</span>
+            <span>Lock-Screen Best Practices for Android &amp; Chrome</span>
           </div>
-          <ul className="list-disc pl-4 space-y-1 text-slate-600 leading-relaxed">
+          <ul className="list-disc pl-4 space-y-1.5 text-slate-600 leading-relaxed">
             <li>
-              <strong>Over-Keyguard Architecture:</strong> Uses official Android APIs (<code className="text-slate-700 bg-slate-200/60 px-1 py-0.5 rounded">setShowWhenLocked</code> &amp; <code className="text-slate-700 bg-slate-200/60 px-1 py-0.5 rounded">setTurnScreenOn</code>) to display the emergency screen without asking for your PIN, password, or biometrics.
+              <strong>Lock-Screen Wallpaper (Recommended):</strong> Browser-based web apps cannot alter phone lock screens directly. Tapping <em>"Download Lock-Screen Wallpaper"</em> saves an emergency wallpaper image you can set as your phone's lock screen background.
             </li>
             <li>
-              <strong>Zero Security Bypass:</strong> Exiting the screen immediately returns the phone to its normal locked state. Your device remains fully locked.
+              <strong>Standalone Home-Screen App:</strong> Use Chrome's <em>"Install app"</em> or <em>"Add to Home screen"</em> option. This places the LifeLink icon right on your phone home screen for 1-tap emergency access.
             </li>
             <li>
-              <strong>Zero Lock-Screen PII:</strong> The emergency screen displays strictly the high-contrast QR and LifeLink branding. No patient names, Aadhaar numbers, or medical records are shown on the lock screen.
-            </li>
-            <li>
-              <strong>Lock-Screen Notification Settings:</strong> On certain Android devices (e.g. Samsung, Xiaomi, OnePlus), ensure your device settings allow notifications on the lock screen (<span className="italic">Settings &gt; Notifications &gt; Lock screen notifications &gt; Show content</span>).
+              <strong>Zero Security Bypass:</strong> Possession of the QR code image alone does not expose your medical records or Aadhaar. Only verified emergency responders can resolve the code through LifeLink's gateway.
             </li>
           </ul>
         </div>
@@ -572,7 +471,7 @@ export const QRScreen = () => {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              If revoked, first responders will not be able to pull up your emergency health profile until you generate a new QR. Any active lock-screen shortcuts will also be disabled. Are you sure you want to proceed?
+              If revoked, first responders will not be able to pull up your emergency health profile until you generate a new QR. Any previously saved QR images will be immediately rejected. Are you sure you want to proceed?
             </p>
 
             <div className="flex items-center justify-end gap-2 pt-2">

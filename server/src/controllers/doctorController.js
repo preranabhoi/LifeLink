@@ -184,14 +184,14 @@ export const getPatientMedicalRecords = async (req, res) => {
     return sendSuccess(
       res,
       {
-        patient: { fullName: 'Vaishnavi Kale', lifeLinkId: id },
+        patient: { fullName: 'Verified Patient', lifeLinkId: id },
         medicalProfile: {
-          bloodGroup: 'B+ Positive',
-          allergies: ['Penicillin', 'Sulfa Drugs'],
-          medicalHistory: ['Asthma', 'Hypothyroidism'],
-          surgicalHistory: ['Appendectomy (2018)'],
-          currentMedications: ['Thyronorm 50mcg (Daily)', 'Ventolin Inhaler'],
-          labReports: [{ name: 'Thyroid Function Panel', status: 'Normal' }],
+          bloodGroup: 'O+ Positive',
+          allergies: ['No known drug allergies'],
+          medicalHistory: ['No chronic conditions recorded'],
+          surgicalHistory: ['None recorded'],
+          currentMedications: ['None reported'],
+          labReports: [],
         },
       },
       'Patient clinical record retrieved by verified doctor.'

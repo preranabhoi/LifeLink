@@ -85,9 +85,9 @@ async function runAuthTests() {
     const res2 = await makeRequest(
       { path: '/api/auth/register/patient', method: 'POST' },
       {
-        fullName: 'Test Patient Vaishnavi',
+        fullName: 'Test Patient One',
         mobileNumber: '+91 98765 43210',
-        email: 'vaishnavi.test@lifelink.app',
+        email: 'patient.one@lifelink.app',
         password: 'SecurePassword123!',
       }
     );
