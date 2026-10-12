@@ -41,7 +41,7 @@ export const AuthProvider = ({ children }) => {
 
   const [doctorData, setDoctorData] = useState(MOCK_DOCTOR);
   const [paramedicData, setParamedicData] = useState(MOCK_PARAMEDIC);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Sync state to local storage
   useEffect(() => {
@@ -53,6 +53,68 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('lifelink_patient_data', JSON.stringify(patientData));
     }
   }, [patientData]);
+
+  // Restore authenticated session from backend on mount
+  useEffect(() => {
+    const restoreSession = async () => {
+      const storedToken = localStorage.getItem('lifelink_token');
+      if (!storedToken) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        const res = await authService.getMe();
+        if (res?.success && res.data?.user) {
+          const user = res.data.user;
+          setCurrentRole(user.role);
+          setIsAuthenticated(true);
+          setToken(storedToken);
+
+          if (user.role === 'patient') {
+            setPatientData((prev) => ({
+              ...EMPTY_PATIENT,
+              ...user,
+              medicalProfile: res.data.medicalProfile || prev.medicalProfile,
+            }));
+          } else if (user.role === 'doctor') {
+            setDoctorData((prev) => ({ ...prev, ...user }));
+          } else if (user.role === 'paramedic') {
+            setParamedicData((prev) => ({ ...prev, ...user }));
+          }
+        }
+      } catch (err) {
+        // Token expired or invalid — clear session safely
+        console.warn('Session expired or invalid, clearing local session.');
+        logout();
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    restoreSession();
+  }, []);
+
+  // OTP Login & Registration success handler
+  const loginWithOtp = ({ user, token: authToken, medicalProfile }) => {
+    setToken(authToken);
+    localStorage.setItem('lifelink_token', authToken);
+    setCurrentRole(user.role);
+    setIsAuthenticated(true);
+    localStorage.setItem('lifelink_is_authenticated', 'true');
+
+    if (user.role === 'doctor') {
+      setDoctorData((prev) => ({ ...prev, ...user }));
+    } else if (user.role === 'paramedic') {
+      setParamedicData((prev) => ({ ...prev, ...user }));
+    } else {
+      setPatientData((prev) => ({
+        ...EMPTY_PATIENT,
+        ...user,
+        ...(medicalProfile ? { medicalProfile } : {}),
+      }));
+    }
+  };
 
   // Real or Simulated Login handler
   const login = async (role = 'patient', credentials = null) => {
@@ -66,21 +128,11 @@ export const AuthProvider = ({ children }) => {
           const user = res.data.user;
           const authToken = res.data.token;
 
-          setToken(authToken);
-          localStorage.setItem('lifelink_token', authToken);
-          setCurrentRole(user.role);
-          setIsAuthenticated(true);
-          localStorage.setItem('lifelink_is_authenticated', 'true');
-
-          if (user.role === 'doctor') setDoctorData({ ...MOCK_DOCTOR, ...user });
-          if (user.role === 'paramedic') setParamedicData({ ...MOCK_PARAMEDIC, ...user });
-          if (user.role === 'patient') setPatientData({ ...EMPTY_PATIENT, ...user });
-
+          loginWithOtp({ user, token: authToken });
           setLoading(false);
           return { success: true, user };
         }
       } catch (err) {
-        // If live login failed due to invalid credentials, report error
         setLoading(false);
         throw err;
       }
@@ -206,6 +258,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         switchRole,
         login,
+        loginWithOtp,
         logout,
         updateMedicalProfile,
         logAuditAccess,

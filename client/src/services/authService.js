@@ -30,6 +30,21 @@ export const authService = {
     return api.get('/auth/me');
   },
 
+  // Request verification OTP
+  sendOtp: async (mobileNumber, role = 'patient', purpose = 'login', metadata = {}) => {
+    return api.post('/auth/otp/send', { mobileNumber, role, purpose, metadata });
+  },
+
+  // Verify OTP and complete login or registration
+  verifyOtp: async (mobileNumber, otp, purpose = 'login', metadata = {}) => {
+    return api.post('/auth/otp/verify', { mobileNumber, otp, purpose, metadata });
+  },
+
+  // Get Aadhaar provider status
+  getAadhaarStatus: async () => {
+    return api.get('/auth/aadhaar/status');
+  },
+
   // Patient profile endpoints
   getPatientProfile: async () => {
     return api.get('/patient/profile');

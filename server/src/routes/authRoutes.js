@@ -6,11 +6,21 @@ import {
   registerParamedic,
   login,
   getMe,
+  sendOtp,
+  verifyOtp,
+  getAadhaarStatus,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { sensitiveLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
+
+/**
+ * Mobile Number OTP Verification Routes (Rate-limited)
+ */
+router.post('/otp/send', sensitiveLimiter, sendOtp);
+router.post('/otp/verify', sensitiveLimiter, verifyOtp);
+router.get('/aadhaar/status', getAadhaarStatus);
 
 /**
  * Public Authentication Routes (Rate-limited)
