@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { EmergencyProfile } from '../models/EmergencyProfile.js';
 import { User } from '../models/User.js';
 import { sendSuccess, sendError } from '../utils/response.js';
+import { config } from '../config/env.js';
 
 // In-memory decoupled store for testing or offline demonstrations
 export const decoupledProfiles = new Map();
@@ -17,6 +18,9 @@ export const getPatientProfile = async (req, res) => {
 
     // Check if database is connected
     if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+      if (config.isProduction) {
+        return sendError(res, 'Database connection is currently unavailable.', 503);
+      }
       const cached = decoupledProfiles.get(String(userId));
       if (cached) {
         return sendSuccess(res, cached, 'Patient profile retrieved successfully (decoupled mode).');
@@ -125,6 +129,13 @@ export const updatePatientMedicalProfile = async (req, res) => {
 
   // Handle Decoupled Mode (When MongoDB is offline/test)
   if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    if (config.isProduction) {
+      return sendError(
+        res,
+        'Database connection unavailable. Medical profile changes cannot be saved in production without an active database.',
+        503
+      );
+    }
     const shortBlood = bloodGroup && bloodGroup !== 'Unknown' ? bloodGroup.split(' ')[0] : 'Unknown';
     const updatedUser = {
       ...req.user,
@@ -231,6 +242,9 @@ export const getPatientAuditTrail = async (req, res) => {
   }
 
   if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    if (config.isProduction) {
+      return sendError(res, 'Database connection unavailable.', 503);
+    }
     const mockTrail = [
       {
         _id: 'aud_mock_1',
@@ -294,6 +308,9 @@ export const addLabReportRecord = async (req, res) => {
   };
 
   if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    if (config.isProduction) {
+      return sendError(res, 'Database connection unavailable. Lab reports cannot be saved in production without an active database.', 503);
+    }
     const reportItem = { _id: `lr_${Date.now()}`, ...newReport };
     const cached = decoupledProfiles.get(String(userId));
     if (cached && cached.medicalProfile) {

@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
-import { config, getSafeEnvConfig } from './config/env.js';
+import { config, getSafeEnvConfig, validateProductionConfig } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import apiRouter from './routes/index.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
@@ -95,6 +95,9 @@ let serverInstance = null;
 
 export const startServer = async () => {
   try {
+    // Validate critical environment settings in production (Requirement 8)
+    validateProductionConfig();
+
     // Attempt Mongoose DB connection
     await connectDB();
 

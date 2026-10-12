@@ -41,10 +41,10 @@ export const MedicalInfoForm = () => {
   // Demographics
   const [fullName, setFullName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const [gender, setGender] = useState('Female');
+  const [gender, setGender] = useState('');
 
   // Clinical Profile
-  const [bloodGroup, setBloodGroup] = useState('B+ Positive');
+  const [bloodGroup, setBloodGroup] = useState('');
   const [allergies, setAllergies] = useState([]);
   const [newAllergy, setNewAllergy] = useState('');
   const [medicalHistory, setMedicalHistory] = useState('');
@@ -72,6 +72,7 @@ export const MedicalInfoForm = () => {
   const [newReportStatus, setNewReportStatus] = useState('Normal');
 
   const bloodGroupOptions = [
+    { value: '', label: '-- Select Blood Group --' },
     { value: 'A+ Positive', label: 'A+ Positive (A+)' },
     { value: 'A- Negative', label: 'A- Negative (A-)' },
     { value: 'B+ Positive', label: 'B+ Positive (B+)' },

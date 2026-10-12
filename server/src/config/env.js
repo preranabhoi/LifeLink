@@ -37,3 +37,41 @@ export const getSafeEnvConfig = () => ({
   mongoConfigured: Boolean(config.mongoUri && !config.mongoUri.includes('<username>')),
   bodyLimit: config.bodyLimit,
 });
+
+/**
+ * Validates critical environment settings in production.
+ * Throws fatal error if JWT secret is missing, default, or weak.
+ */
+export const validateProductionConfig = () => {
+  if (config.isProduction) {
+    const KNOWN_DEV_SECRETS = [
+      'lifelink_default_dev_secret_key_2026',
+      'lifelink_dev_jwt_secret_key_change_in_production_2026',
+      'your_jwt_secret_key_change_in_production_min_32_chars',
+      'dev_jwt_secret_test_key_12345',
+      'secret',
+      'changeme',
+    ];
+
+    if (
+      !process.env.JWT_SECRET ||
+      KNOWN_DEV_SECRETS.includes(process.env.JWT_SECRET) ||
+      process.env.JWT_SECRET.length < 32
+    ) {
+      throw new Error(
+        'SECURITY FATAL: In production, JWT_SECRET must be set to a cryptographically secure key (minimum 32 characters) not matching development default templates.'
+      );
+    }
+
+    if (
+      !config.mongoUri ||
+      config.mongoUri.includes('<username>') ||
+      config.mongoUri.includes('<password>')
+    ) {
+      throw new Error(
+        'CONFIGURATION FATAL: In production, MONGODB_URI must be configured with a valid database connection string.'
+      );
+    }
+  }
+};
+

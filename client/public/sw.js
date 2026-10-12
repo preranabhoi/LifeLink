@@ -60,8 +60,13 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // 1. STRICT PRIVACY: NEVER cache any API calls, tokens, or backend endpoints
-  if (url.pathname.startsWith('/api/') || request.method !== 'GET') {
+  // 1. STRICT PRIVACY: NEVER cache any API calls, tokens, backend endpoints, or non-GET requests
+  if (
+    url.pathname.includes('/api') ||
+    request.method !== 'GET' ||
+    request.headers.has('Authorization') ||
+    url.origin !== self.location.origin
+  ) {
     event.respondWith(fetch(request));
     return;
   }
