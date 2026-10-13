@@ -8,6 +8,7 @@ import {
   Lock,
   Phone,
   Mail,
+  ArrowLeft,
   ArrowRight,
   ShieldCheck,
   ShieldAlert,
@@ -20,6 +21,8 @@ import {
   RotateCcw,
   Sparkles,
   Info,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Input from '../components/common/Input';
@@ -33,36 +36,49 @@ export const Login = () => {
   const location = useLocation();
   const { login, loginWithOtp } = useAuth();
 
-  // Auth Method: 'otp' (Primary PWA flow) | 'password' (Legacy / Admin fallback)
-  const [authMethod, setAuthMethod] = useState('otp');
+  // Parse query parameters
+  const searchParams = new URLSearchParams(location.search);
+  const initialRole = searchParams.get('role') || 'patient';
+  const initialMode = searchParams.get('mode') || 'login';
+  const redirectTarget = searchParams.get('redirect') || '';
 
-  // Mode: 'login' | 'register'
-  const [authMode, setAuthMode] = useState('login');
+  // Auth Mode: 'login' | 'register'
+  const [authMode, setAuthMode] = useState(() =>
+    ['login', 'register'].includes(initialMode) ? initialMode : 'login'
+  );
+
   // Role: 'patient' | 'doctor' | 'paramedic'
-  const [role, setRole] = useState('patient');
+  const [role, setRole] = useState(() =>
+    ['patient', 'doctor', 'paramedic'].includes(initialRole) ? initialRole : 'patient'
+  );
 
-  // OTP Step: 'input_details' | 'verify_otp'
+  // Verification Channel: 'sms' | 'email'
+  const [channel, setChannel] = useState('sms');
+
+  // OTP Step: 'input_details' | 'verify_otp' | 'doctor_pending'
   const [otpStep, setOtpStep] = useState('input_details');
   const [otpCode, setOtpCode] = useState('');
   const [demoOtpHint, setDemoOtpHint] = useState('');
   const [resendCountdown, setResendCountdown] = useState(0);
 
-  // Common Phone State
+  // Form Fields
   const [mobileNumber, setMobileNumber] = useState('');
+  const [emailAddress, setEmailAddress] = useState('');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [patientConsent, setPatientConsent] = useState(false);
 
-  // Doctor-specific registration fields
+  // Doctor-specific fields
   const [medicalRegNumber, setMedicalRegNumber] = useState('');
   const [stateMedicalCouncil, setStateMedicalCouncil] = useState('Maharashtra Medical Council');
   const [specialization, setSpecialization] = useState('Emergency Medicine');
   const [hospitalName, setHospitalName] = useState('');
 
-  // Paramedic-specific registration fields
+  // Paramedic-specific fields
   const [badgeNumber, setBadgeNumber] = useState('');
   const [organization, setOrganization] = useState('');
 
-  // Password fallback state
+  // Password fallback mode
+  const [authMethod, setAuthMethod] = useState('otp'); // 'otp' | 'password'
   const [passwordIdentifier, setPasswordIdentifier] = useState('');
   const [passwordValue, setPasswordValue] = useState('');
 
@@ -70,22 +86,30 @@ export const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [aadhaarStatus, setAadhaarStatus] = useState(null);
+  const [providerDiagnostics, setProviderDiagnostics] = useState(null);
 
-  // Load Aadhaar provider status for honest presentation disclosure
+  // Fetch provider status on mount
   useEffect(() => {
-    const fetchAadhaarInfo = async () => {
+    const fetchStatus = async () => {
       try {
-        const res = await authService.getAadhaarStatus();
+        const res = await authService.getProviderStatus();
         if (res?.success && res.data) {
-          setAadhaarStatus(res.data);
+          setProviderDiagnostics(res.data);
         }
       } catch (err) {
-        // Safe ignore
+        // Safe fallback
       }
     };
-    fetchAadhaarInfo();
+    fetchStatus();
   }, []);
+
+  // Update role/mode when URL params change
+  useEffect(() => {
+    const r = searchParams.get('role');
+    const m = searchParams.get('mode');
+    if (r && ['patient', 'doctor', 'paramedic'].includes(r)) setRole(r);
+    if (m && ['login', 'register'].includes(m)) setAuthMode(m);
+  }, [location.search]);
 
   // Resend Countdown Timer
   useEffect(() => {
@@ -121,9 +145,18 @@ export const Login = () => {
     setSuccessMsg('');
 
     const cleanMobile = mobileNumber.replace(/[^\d+]/g, '').trim();
-    if (!cleanMobile || cleanMobile.length < 10) {
-      setErrorMsg('Please enter a valid 10-digit mobile number.');
-      return;
+    const cleanEmail = emailAddress.trim().toLowerCase();
+
+    if (channel === 'sms') {
+      if (!cleanMobile || cleanMobile.length < 10) {
+        setErrorMsg('Please enter a valid 10-15 digit mobile number.');
+        return;
+      }
+    } else {
+      if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+        setErrorMsg('Please enter a valid email address.');
+        return;
+      }
     }
 
     if (authMode === 'register') {
@@ -131,12 +164,22 @@ export const Login = () => {
         setErrorMsg('Please enter your full legal name.');
         return;
       }
-      if (role === 'doctor' && (!medicalRegNumber.trim() || !stateMedicalCouncil.trim())) {
-        setErrorMsg('Medical registration number and State Medical Council are required.');
+      if (role === 'patient' && !patientConsent) {
+        setErrorMsg('Please consent to the emergency medical data usage policy.');
         return;
       }
+      if (role === 'doctor') {
+        if (!medicalRegNumber.trim()) {
+          setErrorMsg('Medical Registration Number is required.');
+          return;
+        }
+        if (!stateMedicalCouncil.trim()) {
+          setErrorMsg('State Medical Council or licensing authority is required.');
+          return;
+        }
+      }
       if (role === 'paramedic' && !badgeNumber.trim()) {
-        setErrorMsg('EMS badge number is required for paramedic accounts.');
+        setErrorMsg('EMS badge or responder identification number is required.');
         return;
       }
     }
@@ -155,7 +198,9 @@ export const Login = () => {
 
       const metadata = {
         fullName: fullName.trim(),
-        email: email.trim() || undefined,
+        email: cleanEmail || undefined,
+        mobileNumber: cleanMobile || undefined,
+        consentGiven: patientConsent,
         medicalRegistrationNumber: medicalRegNumber.trim() || undefined,
         stateMedicalCouncil: stateMedicalCouncil.trim() || undefined,
         specialization: specialization.trim() || undefined,
@@ -164,24 +209,37 @@ export const Login = () => {
         organization: organization.trim() || undefined,
       };
 
-      const res = await authService.sendOtp(cleanMobile, role, purpose, metadata);
+      const payload = {
+        channel,
+        mobileNumber: channel === 'sms' ? cleanMobile : cleanMobile || undefined,
+        email: channel === 'email' ? cleanEmail : cleanEmail || undefined,
+        identifier: channel === 'email' ? cleanEmail : cleanMobile,
+        role,
+        purpose,
+        metadata,
+      };
 
+      const res = await authService.sendOtp(payload);
       setIsLoading(false);
+
       if (res?.success) {
         setOtpStep('verify_otp');
         setResendCountdown(res.data?.resendAfterSeconds || 60);
         if (res.data?.demoOtp) {
           setDemoOtpHint(res.data.demoOtp);
         }
-        setSuccessMsg(res.message || `Verification code sent to ${cleanMobile}`);
+        setSuccessMsg(res.message || `Verification code sent via ${channel.toUpperCase()}`);
       }
     } catch (err) {
       setIsLoading(false);
-      setErrorMsg(err.message || 'Failed to dispatch verification code. Please check your mobile number.');
+      setErrorMsg(
+        err.message ||
+          `Failed to dispatch verification code via ${channel.toUpperCase()}. Please check your connection.`
+      );
     }
   };
 
-  // 2. STEP 2: Verify OTP and Login / Register
+  // 2. STEP 2: Verify OTP
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -205,9 +263,14 @@ export const Login = () => {
           ? 'register_paramedic'
           : 'register_patient';
 
+      const cleanMobile = mobileNumber.replace(/[^\d+]/g, '').trim();
+      const cleanEmail = emailAddress.trim().toLowerCase();
+
       const metadata = {
         fullName: fullName.trim(),
-        email: email.trim() || undefined,
+        email: cleanEmail || undefined,
+        mobileNumber: cleanMobile || undefined,
+        consentGiven: patientConsent,
         medicalRegistrationNumber: medicalRegNumber.trim() || undefined,
         stateMedicalCouncil: stateMedicalCouncil.trim() || undefined,
         specialization: specialization.trim() || undefined,
@@ -216,21 +279,41 @@ export const Login = () => {
         organization: organization.trim() || undefined,
       };
 
-      const cleanMobile = mobileNumber.replace(/[^\d+]/g, '').trim();
-      const res = await authService.verifyOtp(cleanMobile, cleanOtp, purpose, metadata);
+      const payload = {
+        channel,
+        identifier: channel === 'email' ? cleanEmail : cleanMobile,
+        mobileNumber: cleanMobile || undefined,
+        email: cleanEmail || undefined,
+        otp: cleanOtp,
+        purpose,
+        metadata,
+      };
 
+      const res = await authService.verifyOtp(payload);
       setIsLoading(false);
 
       if (res?.success && res.data?.token) {
+        const user = res.data.user;
         loginWithOtp({
-          user: res.data.user,
+          user,
           token: res.data.token,
           medicalProfile: res.data.medicalProfile,
         });
 
-        if (role === 'doctor') {
+        // If newly registered doctor is pending approval
+        if (user.role === 'doctor' && user.doctorVerificationStatus === 'pending') {
+          if (authMode === 'register') {
+            setOtpStep('doctor_pending');
+            return;
+          }
+        }
+
+        // Navigate to intended redirect or dashboard
+        if (redirectTarget) {
+          navigate(redirectTarget);
+        } else if (user.role === 'doctor') {
           navigate('/doctor-dashboard');
-        } else if (role === 'paramedic') {
+        } else if (user.role === 'paramedic') {
           navigate('/paramedic-scan');
         } else {
           navigate('/patient-dashboard');
@@ -263,7 +346,9 @@ export const Login = () => {
       });
       setIsLoading(false);
 
-      if (role === 'doctor') {
+      if (redirectTarget) {
+        navigate(redirectTarget);
+      } else if (role === 'doctor') {
         navigate('/doctor-dashboard');
       } else if (role === 'paramedic') {
         navigate('/paramedic-scan');
@@ -276,435 +361,588 @@ export const Login = () => {
     }
   };
 
+  // Pending Doctor Screen
+  if (otpStep === 'doctor_pending') {
+    return (
+      <div className="max-w-md mx-auto py-6 px-3 space-y-5">
+        <Card className="p-6 border-2 border-amber-300 bg-amber-50/50 text-center space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              Doctor Account Pending Approval
+            </h2>
+            <p className="text-xs text-slate-600 mt-2 leading-relaxed">
+              Your registration has been submitted successfully with Medical Council credentials{' '}
+              <strong className="text-slate-900 font-semibold">{medicalRegNumber}</strong>.
+            </p>
+          </div>
+          <div className="p-3 bg-white rounded-xl border border-amber-200 text-left text-xs space-y-1.5 text-slate-700">
+            <div className="flex items-center gap-1.5 font-bold text-amber-800">
+              <Lock className="w-3.5 h-3.5" />
+              Clinical Governance Protection
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Pending or unapproved accounts are strictly prohibited from scanning patient QRs or viewing emergency records until an authorized administrator verifies your license.
+            </p>
+          </div>
+          <div className="space-y-2 pt-2">
+            <Button
+              variant="primary"
+              fullWidth
+              onClick={() => navigate('/doctor-dashboard')}
+            >
+              Go to Doctor Dashboard
+            </Button>
+            <Button
+              variant="outline"
+              fullWidth
+              onClick={() => navigate('/welcome')}
+            >
+              Back to Home
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-md mx-auto py-3 px-2 sm:px-0 space-y-4">
+    <div className="max-w-md mx-auto py-3 px-3 sm:px-0 space-y-4">
+      {/* Top Navigation */}
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => navigate('/welcome')}
+          className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Role Selection
+        </button>
+        <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200 uppercase tracking-wider">
+          LifeLink PWA
+        </span>
+      </div>
+
       {/* Brand Header */}
       <div className="text-center space-y-1">
-        <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-tr from-lifelink-700 to-lifelink-500 text-white flex items-center justify-center shadow-lg shadow-lifelink-600/20">
+        <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-tr from-sky-600 via-teal-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-teal-700/20">
           <HeartPulse className="w-7 h-7" />
         </div>
-        <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
-          Life<span className="text-lifelink-600">Link</span>
+        <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+          {role === 'patient'
+            ? 'Patient Portal'
+            : role === 'doctor'
+            ? 'Physician Portal'
+            : 'Paramedic Portal'}
         </h1>
         <p className="text-xs text-slate-500">
           {authMode === 'login'
-            ? 'Instant mobile-verified emergency health access'
-            : 'Register a new account on the LifeLink health network'}
+            ? 'Sign in to access your secure emergency records'
+            : `Create your verified ${role} account`}
         </p>
       </div>
 
       {/* Role Selection Tabs */}
-      <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-2xl">
+      <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 rounded-2xl">
         <button
           type="button"
           onClick={() => handleRoleChange('patient')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center gap-1 ${
+          className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
             role === 'patient'
-              ? 'bg-white text-lifelink-700 shadow-sm'
+              ? 'bg-white text-teal-700 shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <User className="w-4 h-4" />
-          <span>Patient</span>
+          <User className="w-3.5 h-3.5" />
+          Patient
         </button>
-
         <button
           type="button"
           onClick={() => handleRoleChange('doctor')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center gap-1 ${
+          className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
             role === 'doctor'
-              ? 'bg-white text-emerald-700 shadow-sm'
+              ? 'bg-white text-sky-700 shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Stethoscope className="w-4 h-4" />
-          <span>Doctor</span>
+          <Stethoscope className="w-3.5 h-3.5" />
+          Doctor
         </button>
-
         <button
           type="button"
           onClick={() => handleRoleChange('paramedic')}
-          className={`py-2 px-2 rounded-xl text-xs font-bold transition-all flex flex-col items-center gap-1 ${
+          className={`py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-all ${
             role === 'paramedic'
               ? 'bg-white text-amber-700 shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          <Ambulance className="w-4 h-4" />
-          <span>Paramedic</span>
+          <Ambulance className="w-3.5 h-3.5" />
+          Paramedic
         </button>
       </div>
 
-      {/* Auth Mode Toggle Tabs (Sign In vs Register) */}
-      <div className="p-1 bg-slate-200/80 rounded-xl grid grid-cols-2 gap-1 text-xs font-bold">
+      {/* Login vs Register Mode Toggle */}
+      <div className="grid grid-cols-2 gap-1 p-1 bg-slate-200/80 rounded-xl text-xs font-bold">
         <button
           type="button"
           onClick={() => handleModeChange('login')}
-          className={`py-2 rounded-lg transition-all ${
+          className={`py-1.5 rounded-lg transition-all ${
             authMode === 'login'
               ? 'bg-white text-slate-900 shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Sign In
+          Sign In / Login
         </button>
         <button
           type="button"
           onClick={() => handleModeChange('register')}
-          className={`py-2 rounded-lg transition-all ${
+          className={`py-1.5 rounded-lg transition-all ${
             authMode === 'register'
               ? 'bg-white text-slate-900 shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Create Account
+          Create Account / Register
         </button>
       </div>
 
-      {/* Feedback Messages */}
+      {/* Feedback Alerts */}
       {errorMsg && (
-        <Card className="p-3 border border-rose-200 bg-rose-50 text-rose-800 text-xs flex items-start gap-2.5 animate-in fade-in">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+        <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2 text-xs text-red-700">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
           <div className="flex-1 font-medium">{errorMsg}</div>
-        </Card>
+        </div>
       )}
 
       {successMsg && (
-        <Card className="p-3 border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs flex items-start gap-2.5 animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2 text-xs text-emerald-800">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
           <div className="flex-1 font-medium">{successMsg}</div>
-        </Card>
+        </div>
       )}
 
       {/* Main Authentication Card */}
-      <Card className="p-5 border border-slate-200 shadow-sm space-y-4">
+      <Card className="p-4 sm:p-5 border border-slate-200 shadow-sm space-y-4">
+        {/* Method Selector: OTP vs Password */}
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="text-xs font-bold text-slate-800">
+            Authentication Method
+          </div>
+          <div className="flex items-center gap-1 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setAuthMethod('otp')}
+              className={`px-2.5 py-1 rounded-lg transition-colors ${
+                authMethod === 'otp'
+                  ? 'bg-teal-600 text-white font-bold'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Live OTP
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthMethod('password')}
+              className={`px-2.5 py-1 rounded-lg transition-colors ${
+                authMethod === 'password'
+                  ? 'bg-slate-800 text-white font-bold'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Password
+            </button>
+          </div>
+        </div>
+
+        {/* Live OTP Workflow */}
         {authMethod === 'otp' ? (
-          otpStep === 'input_details' ? (
-            /* STEP 1: Phone & Details Form */
-            <form onSubmit={handleRequestOtp} className="space-y-3.5">
-              <div className="pb-2 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    {authMode === 'login'
-                      ? `Sign In as ${role.toUpperCase()}`
-                      : `Register as ${role.toUpperCase()}`}
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    We will send a 6-digit verification code to your mobile phone
-                  </p>
+          <div>
+            {otpStep === 'input_details' ? (
+              <form onSubmit={handleRequestOtp} className="space-y-3.5">
+                {/* OTP Channel Selector: SMS vs Email */}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-slate-700">
+                    Receive Verification Code Via:
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setChannel('sms')}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
+                        channel === 'sms'
+                          ? 'bg-teal-50 text-teal-800 border-teal-500 shadow-xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      Mobile SMS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setChannel('email')}
+                      className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold transition-all border ${
+                        channel === 'email'
+                          ? 'bg-teal-50 text-teal-800 border-teal-500 shadow-xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      Email Address
+                    </button>
+                  </div>
                 </div>
-                <Badge
-                  variant={role === 'doctor' ? 'emerald' : role === 'paramedic' ? 'amber' : 'blue'}
-                  size="sm"
-                >
-                  {role}
-                </Badge>
-              </div>
 
-              {/* Registration Extra Fields */}
-              {authMode === 'register' && (
-                <>
-                  <Input
-                    label="Full Legal Name"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Rahul Sharma"
-                    required
-                  />
-
-                  {role === 'doctor' && (
-                    <div className="space-y-3 p-3 bg-emerald-50/50 rounded-xl border border-emerald-100">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
-                        <Stethoscope className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Medical Credentials (Requires Admin Review)</span>
-                      </div>
+                {/* Registration Extra Fields */}
+                {authMode === 'register' && (
+                  <div className="space-y-3 pt-1">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700 mb-1 block">
+                        Full Legal Name <span className="text-red-500">*</span>
+                      </label>
                       <Input
-                        label="Medical Registration Number"
-                        value={medicalRegNumber}
-                        onChange={(e) => setMedicalRegNumber(e.target.value)}
-                        placeholder="e.g. MMC-2021-998822"
+                        type="text"
+                        placeholder={role === 'doctor' ? 'Dr. Amit Deshmukh' : 'Aarav Mehta'}
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
                         required
-                        helperText="Your state medical council practicing license number"
-                      />
-                      <Input
-                        label="State Medical Council"
-                        value={stateMedicalCouncil}
-                        onChange={(e) => setStateMedicalCouncil(e.target.value)}
-                        placeholder="e.g. Maharashtra Medical Council"
-                        required
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input
-                          label="Specialization"
-                          value={specialization}
-                          onChange={(e) => setSpecialization(e.target.value)}
-                          placeholder="e.g. Cardiology"
-                        />
-                        <Input
-                          label="Hospital / Clinic"
-                          value={hospitalName}
-                          onChange={(e) => setHospitalName(e.target.value)}
-                          placeholder="e.g. Ruby Clinic"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {role === 'paramedic' && (
-                    <div className="space-y-3 p-3 bg-amber-50/50 rounded-xl border border-amber-100">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
-                        <Ambulance className="w-3.5 h-3.5 text-amber-600" />
-                        <span>EMS Responder Details</span>
-                      </div>
-                      <Input
-                        label="EMS Badge Number"
-                        value={badgeNumber}
-                        onChange={(e) => setBadgeNumber(e.target.value)}
-                        placeholder="e.g. EMS-MH-4421"
-                        required
-                      />
-                      <Input
-                        label="Emergency Service Organization"
-                        value={organization}
-                        onChange={(e) => setOrganization(e.target.value)}
-                        placeholder="e.g. 108 Emergency Ambulance"
                       />
                     </div>
-                  )}
 
-                  <Input
-                    label="Email Address (Optional)"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                  />
-                </>
-              )}
+                    {role === 'doctor' && (
+                      <div className="space-y-3 p-3 bg-sky-50/50 rounded-xl border border-sky-100">
+                        <div className="text-xs font-bold text-sky-900 flex items-center gap-1">
+                          <Stethoscope className="w-3.5 h-3.5 text-sky-600" />
+                          Medical Practitioner Credentials
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 mb-1 block">
+                            Medical Registration Number <span className="text-red-500">*</span>
+                          </label>
+                          <Input
+                            type="text"
+                            placeholder="e.g. MMC-2018-884920"
+                            value={medicalRegNumber}
+                            onChange={(e) => setMedicalRegNumber(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 mb-1 block">
+                            State Medical Council / Licensing Authority <span className="text-red-500">*</span>
+                          </label>
+                          <Input
+                            type="text"
+                            placeholder="e.g. Maharashtra Medical Council"
+                            value={stateMedicalCouncil}
+                            onChange={(e) => setStateMedicalCouncil(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-[11px] font-bold text-slate-700 mb-1 block">
+                              Specialization
+                            </label>
+                            <Input
+                              type="text"
+                              placeholder="Emergency Medicine"
+                              value={specialization}
+                              onChange={(e) => setSpecialization(e.target.value)}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] font-bold text-slate-700 mb-1 block">
+                              Hospital / Clinic
+                            </label>
+                            <Input
+                              type="text"
+                              placeholder="City General Hospital"
+                              value={hospitalName}
+                              onChange={(e) => setHospitalName(e.target.value)}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
 
-              {/* Mobile Phone Input */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Mobile Phone Number
-                </label>
-                <div className="relative flex rounded-xl border border-slate-300 focus-within:border-lifelink-600 focus-within:ring-2 focus-within:ring-lifelink-100 bg-white">
-                  <div className="px-3 py-2.5 bg-slate-50 border-r border-slate-200 text-slate-700 text-xs font-bold rounded-l-xl flex items-center gap-1">
-                    <span>🇮🇳 +91</span>
+                    {role === 'paramedic' && (
+                      <div className="space-y-3 p-3 bg-amber-50/50 rounded-xl border border-amber-100">
+                        <div className="text-xs font-bold text-amber-900 flex items-center gap-1">
+                          <Ambulance className="w-3.5 h-3.5 text-amber-600" />
+                          First Responder Credentials
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 mb-1 block">
+                            EMS Badge / Responder ID <span className="text-red-500">*</span>
+                          </label>
+                          <Input
+                            type="text"
+                            placeholder="e.g. EMS-99201"
+                            value={badgeNumber}
+                            onChange={(e) => setBadgeNumber(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-bold text-slate-700 mb-1 block">
+                            Ambulance / Response Organization
+                          </label>
+                          <Input
+                            type="text"
+                            placeholder="City 108 Emergency Service"
+                            value={organization}
+                            onChange={(e) => setOrganization(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <input
-                    type="tel"
-                    value={mobileNumber}
-                    onChange={(e) => setMobileNumber(e.target.value)}
-                    placeholder="98765 43210"
-                    maxLength={15}
-                    required
-                    className="w-full px-3 py-2.5 text-xs font-semibold rounded-r-xl outline-none placeholder:text-slate-400"
-                  />
-                </div>
-                <p className="text-[10px] text-slate-500 mt-1">
-                  We will send a 6-digit one-time code to verify this phone
-                </p>
-              </div>
-
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                className="w-full mt-2"
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                    Sending Code...
-                  </>
-                ) : (
-                  <>
-                    <span>Send Verification Code</span>
-                    <ArrowRight className="w-4 h-4 ml-1.5" />
-                  </>
                 )}
-              </Button>
-            </form>
-          ) : (
-            /* STEP 2: Verify OTP Form */
-            <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div className="pb-2 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Enter Verification Code</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Sent to <span className="font-bold text-slate-800">{mobileNumber}</span>
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOtpStep('input_details');
-                    setOtpCode('');
-                    setErrorMsg('');
-                  }}
-                  className="text-xs font-bold text-lifelink-600 hover:underline"
-                >
-                  Change
-                </button>
-              </div>
 
-              {/* Demo Mode Helper Banner */}
-              {demoOtpHint && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs space-y-1">
-                  <div className="flex items-center gap-1 font-bold">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Demo Mode Active (Presentation)</span>
+                {/* Primary Contact Input */}
+                {channel === 'sms' ? (
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 mb-1 block">
+                      Mobile Number <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <Phone className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="tel"
+                        placeholder="+91 98765 43210"
+                        value={mobileNumber}
+                        onChange={(e) => setMobileNumber(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                        required
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      A single-use 6-digit OTP will be dispatched to this mobile number.
+                    </p>
                   </div>
-                  <p className="text-[11px]">
-                    Use demonstration code:{' '}
-                    <span className="font-mono font-extrabold bg-amber-200 px-1.5 py-0.5 rounded text-amber-950">
-                      {demoOtpHint}
-                    </span>
-                  </p>
-                </div>
-              )}
-
-              {/* 6-Digit OTP Input */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5 text-center">
-                  6-Digit OTP Code
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="• • • • • •"
-                  maxLength={6}
-                  autoFocus
-                  required
-                  className="w-full tracking-[0.5em] text-center text-xl font-mono font-extrabold py-3 border-2 border-slate-300 rounded-xl focus:border-lifelink-600 focus:ring-2 focus:ring-lifelink-100 outline-none"
-                />
-              </div>
-
-              <Button
-                type="submit"
-                variant="primary"
-                size="md"
-                className="w-full"
-                disabled={isLoading || otpCode.length !== 6}
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                    Verifying...
-                  </>
                 ) : (
-                  <>
-                    <span>Verify & Continue</span>
-                    <ArrowRight className="w-4 h-4 ml-1.5" />
-                  </>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 mb-1 block">
+                      Email Address <span className="text-red-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="email"
+                        placeholder="you@example.com"
+                        value={emailAddress}
+                        onChange={(e) => setEmailAddress(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                        required
+                      />
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      A branded verification email will be dispatched to this address.
+                    </p>
+                  </div>
                 )}
-              </Button>
 
-              {/* Resend OTP Button & Countdown */}
-              <div className="text-center pt-1">
-                {resendCountdown > 0 ? (
-                  <p className="text-xs text-slate-400 font-medium">
-                    Resend code in <span className="font-bold text-slate-600">{resendCountdown}s</span>
-                  </p>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleRequestOtp}
-                    disabled={isLoading}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-lifelink-600 hover:text-lifelink-700 hover:underline"
+                {/* Consent checkbox for Patient registration */}
+                {authMode === 'register' && role === 'patient' && (
+                  <div
+                    onClick={() => setPatientConsent(!patientConsent)}
+                    className="flex items-start gap-2.5 p-2.5 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer select-none"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Resend verification code</span>
-                  </button>
+                    <div className="mt-0.5 text-teal-600 shrink-0">
+                      {patientConsent ? (
+                        <CheckSquare className="w-4 h-4" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-400" />
+                      )}
+                    </div>
+                    <span className="text-xs text-slate-600 leading-relaxed">
+                      I consent to LifeLink storing my emergency medical information and authorizing access to verified emergency responders when scanned.
+                    </span>
+                  </div>
                 )}
-              </div>
-            </form>
-          )
+
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth
+                  disabled={isLoading}
+                  className="mt-2"
+                >
+                  {isLoading ? (
+                    <span className="flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Dispatching Verification Code...
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1.5">
+                      Send Verification Code <ArrowRight className="w-4 h-4" />
+                    </span>
+                  )}
+                </Button>
+              </form>
+            ) : (
+              /* Step 2: Verify OTP */
+              <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div className="text-center space-y-1">
+                  <div className="text-xs font-bold text-slate-800">
+                    Enter Verification Code
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Sent to{' '}
+                    <strong className="text-slate-800 font-bold">
+                      {channel === 'email' ? emailAddress : mobileNumber}
+                    </strong>
+                  </p>
+                </div>
+
+                {/* Demo OTP Banner if in non-production */}
+                {demoOtpHint && (
+                  <div className="p-3 bg-teal-50 border border-teal-200 rounded-xl text-center space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider font-bold text-teal-800 bg-teal-100 px-2 py-0.5 rounded-full">
+                      Demo Presentation Mode
+                    </span>
+                    <div className="text-lg font-mono font-extrabold text-teal-900 tracking-widest mt-1">
+                      {demoOtpHint}
+                    </div>
+                    <p className="text-[10px] text-teal-700">
+                      Simulated OTP generated for testing without live SMS/SMTP gateway charges.
+                    </p>
+                  </div>
+                )}
+
+                <div>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="• • • • • •"
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    className="w-full text-center text-2xl font-mono font-bold tracking-widest py-3 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+                    autoFocus
+                    required
+                  />
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 mt-2 px-1">
+                    <span>Valid for 5 minutes</span>
+                    <span>Single-use code</span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    fullWidth
+                    disabled={isLoading || otpCode.length !== 6}
+                  >
+                    {isLoading ? (
+                      <span className="flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Verifying Code...
+                      </span>
+                    ) : (
+                      'Verify & Authenticate'
+                    )}
+                  </Button>
+
+                  <div className="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setOtpStep('input_details')}
+                      className="text-xs font-bold text-slate-600 hover:text-slate-900"
+                    >
+                      ← Change {channel === 'email' ? 'Email' : 'Mobile'}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={resendCountdown > 0 || isLoading}
+                      onClick={handleRequestOtp}
+                      className="text-xs font-bold text-teal-700 hover:text-teal-800 disabled:opacity-50"
+                    >
+                      {resendCountdown > 0
+                        ? `Resend code in ${resendCountdown}s`
+                        : 'Resend Verification Code'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+          </div>
         ) : (
-          /* Password Fallback Form (Legacy / Admin) */
+          /* Password Fallback Mode */
           <form onSubmit={handlePasswordLogin} className="space-y-3.5">
-            <div className="pb-2 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-slate-900">
-                Password Sign In ({role.toUpperCase()})
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Alternative sign-in using email, phone, or registration ID
-              </p>
+            <div>
+              <label className="text-xs font-bold text-slate-700 mb-1 block">
+                Identifier (Email, Mobile, or LifeLink ID)
+              </label>
+              <Input
+                type="text"
+                placeholder={role === 'doctor' ? 'doctor@lifelink.app' : '9876543210'}
+                value={passwordIdentifier}
+                onChange={(e) => setPasswordIdentifier(e.target.value)}
+                required
+              />
             </div>
 
-            <Input
-              label="Identifier (Email, Phone, or ID)"
-              value={passwordIdentifier}
-              onChange={(e) => setPasswordIdentifier(e.target.value)}
-              placeholder="e.g. phone, email, or LK ID"
-              required
-            />
-
-            <Input
-              label="Password"
-              type="password"
-              value={passwordValue}
-              onChange={(e) => setPasswordValue(e.target.value)}
-              placeholder="••••••••"
-              required
-            />
+            <div>
+              <label className="text-xs font-bold text-slate-700 mb-1 block">
+                Password
+              </label>
+              <Input
+                type="password"
+                placeholder="••••••••"
+                value={passwordValue}
+                onChange={(e) => setPasswordValue(e.target.value)}
+                required
+              />
+            </div>
 
             <Button
               type="submit"
               variant="primary"
-              size="md"
-              className="w-full mt-2"
+              fullWidth
               disabled={isLoading}
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                  Signing In...
-                </>
-              ) : (
-                <>
-                  <span>Sign In with Password</span>
-                  <ArrowRight className="w-4 h-4 ml-1.5" />
-                </>
-              )}
+              {isLoading ? 'Authenticating...' : 'Sign In with Password'}
             </Button>
           </form>
         )}
-
-        {/* Toggle between OTP and Password login */}
-        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-          <button
-            type="button"
-            onClick={() => {
-              setAuthMethod((prev) => (prev === 'otp' ? 'password' : 'otp'));
-              setErrorMsg('');
-              setSuccessMsg('');
-            }}
-            className="text-slate-500 hover:text-slate-800 font-semibold inline-flex items-center gap-1"
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            <span>
-              {authMethod === 'otp' ? 'Sign in with Password instead' : 'Sign in with Mobile OTP'}
-            </span>
-          </button>
-        </div>
       </Card>
 
-      {/* Aadhaar / UIDAI Integration Notice Card */}
-      <Card className="p-3.5 border border-slate-200 bg-white/80 space-y-1.5">
-        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-          <Info className="w-3.5 h-3.5 text-lifelink-600" />
-          <span>Aadhaar Identity Verification Architecture</span>
+      {/* Honest Provider Configuration Diagnostics */}
+      {providerDiagnostics && (
+        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 space-y-1.5">
+          <div className="flex items-center justify-between font-bold text-slate-800">
+            <span>Provider Diagnostics</span>
+            <Badge variant="slate" size="sm">
+              Live Config
+            </Badge>
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div>
+              <span className="text-slate-400">SMS Gateway:</span>{' '}
+              <strong className="text-slate-700">
+                {providerDiagnostics.sms?.isConfigured
+                  ? `${providerDiagnostics.sms.provider} (Active)`
+                  : 'Dev Simulated'}
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400">Email Gateway:</span>{' '}
+              <strong className="text-slate-700">
+                {providerDiagnostics.email?.isConfigured
+                  ? `${providerDiagnostics.email.provider} (Active)`
+                  : 'Dev Simulated'}
+              </strong>
+            </div>
+          </div>
         </div>
-        <p className="text-[11px] text-slate-500 leading-relaxed">
-          {aadhaarStatus?.isConfigured
-            ? 'Authorized ABDM/UIDAI gateway is active in production mode.'
-            : 'Official UIDAI / ABDM Sandbox gateway is not configured in this demonstration environment. Mobile OTP authentication verifies phone ownership and does not claim UIDAI identity certification.'}
-        </p>
-      </Card>
+      )}
     </div>
   );
 };

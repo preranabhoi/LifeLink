@@ -10,6 +10,7 @@ import QRScreen from '../pages/QRScreen';
 import DoctorDashboard from '../pages/DoctorDashboard';
 import ParamedicScanner from '../pages/ParamedicScanner';
 import AccessResult from '../pages/AccessResult';
+import EmergencyAccessPage from '../pages/EmergencyAccessPage';
 import AdminDoctorReview from '../pages/AdminDoctorReview';
 import Profile from '../pages/Profile';
 import AuditTrailScreen from '../pages/AuditTrailScreen';
@@ -120,6 +121,14 @@ export const AppRoutes = () => {
               <AccessResult />
             </AppLayout>
           </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/emergency/:token"
+        element={
+          <AppLayout>
+            <EmergencyAccessPage />
+          </AppLayout>
         }
       />
 

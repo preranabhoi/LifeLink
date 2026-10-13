@@ -17,6 +17,11 @@ const otpVerificationSchema = new mongoose.Schema(
       enum: ['patient', 'doctor', 'paramedic', 'admin'],
       default: 'patient',
     },
+    channel: {
+      type: String,
+      enum: ['sms', 'email'],
+      default: 'sms',
+    },
     purpose: {
       type: String,
       enum: ['login', 'register_patient', 'register_doctor', 'register_paramedic', 'aadhaar_demo'],

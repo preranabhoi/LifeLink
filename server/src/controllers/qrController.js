@@ -3,17 +3,23 @@ import { EmergencyProfile, generateSecureQRToken } from '../models/EmergencyProf
 import { User } from '../models/User.js';
 import { AuditLog, recordAuditLog } from '../models/AuditLog.js';
 import { sendSuccess, sendError } from '../utils/response.js';
+import { config } from '../config/env.js';
+
+/**
+ * Returns canonical emergency HTTPS URL for a given QR token
+ */
+export const getCanonicalEmergencyUrl = (qrToken) => {
+  const baseUrl = config.clientUrl || 'http://localhost:5173';
+  return `${baseUrl.replace(/\/+$/, '')}/emergency/${qrToken}`;
+};
 
 /**
  * Format the standard opaque QR payload
  * Crucial Rule (Requirements 5 & 6): Contains ZERO personal details, Aadhaar, blood group, or clinical history.
+ * Canonical HTTPS URL enables ordinary phone camera scanning directly to LifeLink emergency portal.
  */
 const formatQRPayload = (qrToken) => {
-  return JSON.stringify({
-    app: 'LifeLink',
-    token: qrToken,
-    v: 1,
-  });
+  return getCanonicalEmergencyUrl(qrToken);
 };
 
 /**
@@ -175,9 +181,14 @@ export const resolveQR = async (req, res) => {
     );
   }
 
-  // Normalize token (extract from raw string or parsed JSON payload if scanned via camera)
+  // Normalize token (extract from raw string, canonical URL, or parsed JSON payload)
   let cleanToken = qrToken.trim();
-  if (cleanToken.startsWith('{') && cleanToken.includes('"token"')) {
+  if (cleanToken.includes('/emergency/')) {
+    const parts = cleanToken.split('/emergency/');
+    if (parts[1]) {
+      cleanToken = parts[1].split('?')[0].split('#')[0].trim();
+    }
+  } else if (cleanToken.startsWith('{') && cleanToken.includes('"token"')) {
     try {
       const parsed = JSON.parse(cleanToken);
       if (parsed.token) cleanToken = parsed.token.trim();

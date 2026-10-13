@@ -177,6 +177,14 @@ const userSchema = new mongoose.Schema(
       enum: ['none', 'demo_simulation'],
       default: 'none',
     },
+    consentGiven: {
+      type: Boolean,
+      default: false,
+    },
+    consentTimestamp: {
+      type: Date,
+      default: null,
+    },
     isActive: {
       type: Boolean,
       default: true,

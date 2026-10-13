@@ -30,14 +30,25 @@ export const authService = {
     return api.get('/auth/me');
   },
 
-  // Request verification OTP
-  sendOtp: async (mobileNumber, role = 'patient', purpose = 'login', metadata = {}) => {
-    return api.post('/auth/otp/send', { mobileNumber, role, purpose, metadata });
+  // Request verification OTP (supports mobile SMS and email channels)
+  sendOtp: async (params, role = 'patient', purpose = 'login', metadata = {}) => {
+    if (typeof params === 'object' && params !== null && !Array.isArray(params)) {
+      return api.post('/auth/otp/send', params);
+    }
+    return api.post('/auth/otp/send', { mobileNumber: params, role, purpose, metadata });
   },
 
   // Verify OTP and complete login or registration
-  verifyOtp: async (mobileNumber, otp, purpose = 'login', metadata = {}) => {
-    return api.post('/auth/otp/verify', { mobileNumber, otp, purpose, metadata });
+  verifyOtp: async (params, otp, purpose = 'login', metadata = {}) => {
+    if (typeof params === 'object' && params !== null && !Array.isArray(params)) {
+      return api.post('/auth/otp/verify', params);
+    }
+    return api.post('/auth/otp/verify', { mobileNumber: params, otp, purpose, metadata });
+  },
+
+  // Get diagnostic status for all auth providers (SMS, Email, Aadhaar)
+  getProviderStatus: async () => {
+    return api.get('/auth/providers/status');
   },
 
   // Get Aadhaar provider status

@@ -6,178 +6,197 @@ import {
   Stethoscope,
   Ambulance,
   ShieldCheck,
-  ArrowRight,
-  Sparkles,
   QrCode,
+  LogIn,
+  UserPlus,
+  Clock,
   Lock,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Badge from '../components/common/Badge';
-import Button from '../components/common/Button';
-import { useAuth } from '../context/AuthContext';
 
 export const Welcome = () => {
   const navigate = useNavigate();
-  const { login } = useAuth();
 
-  const handleSelectRole = (role, redirectPath) => {
-    login(role);
-    navigate(redirectPath);
+  const handleRoleAction = (role, mode) => {
+    navigate(`/login?role=${role}&mode=${mode}`);
   };
 
   return (
-    <div className="max-w-xl mx-auto py-4 px-2 sm:px-0 space-y-6">
+    <div className="max-w-xl mx-auto py-3 px-3 sm:px-0 space-y-5">
       {/* Brand Header */}
-      <div className="text-center space-y-3">
-        <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-tr from-lifelink-700 via-lifelink-600 to-sky-500 text-white flex items-center justify-center shadow-xl shadow-lifelink-600/20 animate-pulse-subtle">
+      <div className="text-center space-y-2 pt-1">
+        <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-tr from-sky-600 via-teal-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-teal-700/20">
           <HeartPulse className="w-9 h-9" />
         </div>
         <div>
           <div className="flex items-center justify-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Life<span className="text-lifelink-600">Link</span>
+              Life<span className="text-teal-600">Link</span>
             </h1>
-            <Badge variant="blue" size="sm">
-              by LifeSync
+            <Badge variant="teal" size="sm">
+              Team LifeSync
             </Badge>
           </div>
-          <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
-            Instant Health Information Access in Medical Emergencies
+          <h2 className="text-sm sm:text-base font-bold text-slate-700 mt-1">
+            Emergency Medical Access
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-md mx-auto mt-1 leading-relaxed">
+            “Your critical health information, available when every second matters.”
           </p>
         </div>
       </div>
 
-      {/* Role Selection Heading */}
-      <div className="text-center">
-        <h2 className="text-base sm:text-lg font-bold text-slate-800">
-          Choose Your Portal
-        </h2>
-        <p className="text-xs text-slate-500">
-          Select a persona to explore the LifeLink emergency ecosystem
-        </p>
+      {/* Role Selection Directive */}
+      <div className="text-center pt-1">
+        <span className="text-xs font-bold uppercase tracking-wider text-teal-800 bg-teal-50 px-3 py-1 rounded-full border border-teal-200">
+          Select Your Healthcare Role
+        </span>
       </div>
 
-      {/* 3 Role Selection Cards */}
-      <div className="space-y-3.5">
-        {/* Card 1: Patient */}
-        <Card
-          hoverEffect
-          onClick={() => handleSelectRole('patient', '/patient-dashboard')}
-          className="p-4 border-2 border-slate-200/80 hover:border-lifelink-500 transition-all cursor-pointer group"
-        >
+      {/* 3 Prominent Role Cards */}
+      <div className="space-y-4">
+        {/* Role 1: Patient */}
+        <Card className="p-4 sm:p-5 border-2 border-slate-200/90 hover:border-teal-500 transition-all shadow-sm">
           <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-lifelink-50 text-lifelink-600 flex items-center justify-center group-hover:bg-lifelink-600 group-hover:text-white transition-colors shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-100">
               <User className="w-6 h-6" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-lifelink-700 transition-colors">
-                  Patient Portal
+                <h3 className="text-base font-bold text-slate-900">
+                  Patient
                 </h3>
-                <span className="text-[11px] font-bold text-lifelink-600 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                  Enter <ArrowRight className="w-3.5 h-3.5" />
-                </span>
+                <Badge variant="teal" size="sm" icon={QrCode}>
+                  Emergency QR
+                </Badge>
               </div>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Create emergency profile, configure blood group & allergies, and generate lock-screen health QR.
+                Maintain your critical medical profile, blood group, allergies, medications, and generate a secure emergency QR code.
               </p>
-              <div className="flex items-center gap-2 mt-2.5">
-                <Badge variant="blue" size="sm" icon={QrCode}>
-                  Health QR
-                </Badge>
-                <Badge variant="green" size="sm" icon={ShieldCheck}>
-                  Verified Profile
-                </Badge>
+
+              {/* Distinct Actions: Login & Register */}
+              <div className="grid grid-cols-2 gap-2 mt-3.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  id="btn-patient-login"
+                  onClick={() => handleRoleAction('patient', 'login')}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 transition-colors border border-teal-200"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Login
+                </button>
+                <button
+                  type="button"
+                  id="btn-patient-register"
+                  onClick={() => handleRoleAction('patient', 'register')}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 transition-colors shadow-sm shadow-teal-600/30"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Create Account
+                </button>
               </div>
             </div>
           </div>
         </Card>
 
-        {/* Card 2: Doctor */}
-        <Card
-          hoverEffect
-          onClick={() => handleSelectRole('doctor', '/doctor-dashboard')}
-          className="p-4 border-2 border-slate-200/80 hover:border-emerald-500 transition-all cursor-pointer group"
-        >
+        {/* Role 2: Doctor */}
+        <Card className="p-4 sm:p-5 border-2 border-slate-200/90 hover:border-sky-500 transition-all shadow-sm">
           <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition-colors shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 border border-sky-100">
               <Stethoscope className="w-6 h-6" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
-                  Doctor / Medical Officer
+                <h3 className="text-base font-bold text-slate-900">
+                  Doctor
                 </h3>
-                <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                  Enter <ArrowRight className="w-3.5 h-3.5" />
-                </span>
+                <Badge variant="blue" size="sm" icon={ShieldCheck}>
+                  Verified License
+                </Badge>
               </div>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Verified physician portal with credential checks, instant QR scanner, and complete medical diagnostics.
+                Physician portal for registered doctors. Scan patient QRs to retrieve authorized medical histories, surgical records, and clinical lab details.
               </p>
-              <div className="flex items-center gap-2 mt-2.5">
-                <Badge variant="green" size="sm" icon={ShieldCheck}>
-                  Full Medical Access
-                </Badge>
-                <Badge variant="slate" size="sm" icon={Lock}>
-                  Audit Trail
-                </Badge>
+
+              {/* Distinct Actions: Login & Register */}
+              <div className="grid grid-cols-2 gap-2 mt-3.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  id="btn-doctor-login"
+                  onClick={() => handleRoleAction('doctor', 'login')}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 transition-colors border border-sky-200"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Login
+                </button>
+                <button
+                  type="button"
+                  id="btn-doctor-register"
+                  onClick={() => handleRoleAction('doctor', 'register')}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 transition-colors shadow-sm shadow-sky-600/30"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Register Doctor
+                </button>
               </div>
             </div>
           </div>
         </Card>
 
-        {/* Card 3: Paramedic */}
-        <Card
-          hoverEffect
-          onClick={() => handleSelectRole('paramedic', '/paramedic-scan')}
-          className="p-4 border-2 border-slate-200/80 hover:border-amber-500 transition-all cursor-pointer group"
-        >
+        {/* Role 3: Paramedic */}
+        <Card className="p-4 sm:p-5 border-2 border-slate-200/90 hover:border-amber-500 transition-all shadow-sm">
           <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center group-hover:bg-amber-600 group-hover:text-white transition-colors shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0 border border-amber-100">
               <Ambulance className="w-6 h-6" />
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 group-hover:text-amber-700 transition-colors">
-                  Paramedic / First Responder
+                <h3 className="text-base font-bold text-slate-900">
+                  Paramedic
                 </h3>
-                <span className="text-[11px] font-bold text-amber-600 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
-                  Enter <ArrowRight className="w-3.5 h-3.5" />
-                </span>
+                <Badge variant="amber" size="sm" icon={Clock}>
+                  Rapid Triage
+                </Badge>
               </div>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Rapid roadside QR scanner with instant access to critical allergies, blood group, and emergency contacts.
+                Emergency ambulance & first-responder interface. Scan QRs for immediate triage information: blood group, critical allergies, and emergency contacts.
               </p>
-              <div className="flex items-center gap-2 mt-2.5">
-                <Badge variant="amber" size="sm" icon={Sparkles}>
-                  Emergency Summary
-                </Badge>
-                <Badge variant="red" size="sm">
-                  Fast Triage
-                </Badge>
+
+              {/* Distinct Actions: Login & Register */}
+              <div className="grid grid-cols-2 gap-2 mt-3.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  id="btn-paramedic-login"
+                  onClick={() => handleRoleAction('paramedic', 'login')}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors border border-amber-200"
+                >
+                  <LogIn className="w-3.5 h-3.5" />
+                  Login
+                </button>
+                <button
+                  type="button"
+                  id="btn-paramedic-register"
+                  onClick={() => handleRoleAction('paramedic', 'register')}
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 transition-colors shadow-sm shadow-amber-600/30"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Register Paramedic
+                </button>
               </div>
             </div>
           </div>
         </Card>
       </div>
 
-      {/* Alternative Direct Login Action */}
-      <div className="pt-2 text-center">
-        <Button
-          variant="outline"
-          size="md"
-          fullWidth
-          onClick={() => navigate('/login')}
-        >
-          Sign In with Existing Account
-        </Button>
-      </div>
-
-      {/* Tagline Footer */}
-      <div className="p-3 bg-lifelink-50/60 rounded-2xl border border-lifelink-100/80 text-center">
-        <p className="text-xs font-semibold text-lifelink-800">
-          Your Health. Your Control. Instant Access in Emergencies.
+      {/* Security & Access Guarantee Banner */}
+      <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 text-center space-y-1">
+        <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700">
+          <Lock className="w-3.5 h-3.5 text-teal-600" />
+          Server-Side Role Authorization & Full Audit Logging
+        </div>
+        <p className="text-[11px] text-slate-500">
+          All emergency scans and medical record requests are cryptographically verified and recorded in the audit trail.
         </p>
       </div>
     </div>

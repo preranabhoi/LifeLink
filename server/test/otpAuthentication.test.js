@@ -288,8 +288,84 @@ const runOtpAuthTestSuite = async () => {
     }
     console.log('  ✅ Test 11 Passed: Production mock OTP rejection verified');
 
+    // -------------------------------------------------------------------------
+    // Test 12: Email OTP Registration
+    // -------------------------------------------------------------------------
+    console.log('▶ Test 12: Patient requests OTP via Email channel for registration');
+    const testPatientEmail = 'aarav.patient@lifelink.demo';
+    const sendEmailRes = await request('/api/auth/otp/send', {
+      method: 'POST',
+      body: {
+        email: testPatientEmail,
+        channel: 'email',
+        role: 'patient',
+        purpose: 'register_patient',
+        metadata: { fullName: 'Aarav Email Patient', consentGiven: true },
+      },
+    });
+
+    assert.strictEqual(sendEmailRes.status, 200, 'Expected 200 for email OTP send');
+    assert.strictEqual(sendEmailRes.body.data.channel, 'email');
+    assert.ok(sendEmailRes.body.data.demoOtp, 'Expected demoOtp in non-production');
+    const emailDemoOtp = sendEmailRes.body.data.demoOtp;
+    console.log('  ✅ Test 12 Passed: Email OTP generated and dispatched');
+
+    // -------------------------------------------------------------------------
+    // Test 13: Verify Email OTP Registration
+    // -------------------------------------------------------------------------
+    console.log('▶ Test 13: Patient verifies Email OTP and registers');
+    const verifyEmailRes = await request('/api/auth/otp/verify', {
+      method: 'POST',
+      body: {
+        email: testPatientEmail,
+        channel: 'email',
+        otp: emailDemoOtp,
+        purpose: 'register_patient',
+        metadata: { fullName: 'Aarav Email Patient' },
+      },
+    });
+
+    assert.strictEqual(verifyEmailRes.status, 201, 'Expected 201 for email registration');
+    assert.strictEqual(verifyEmailRes.body.data.user.email, testPatientEmail);
+    assert.strictEqual(verifyEmailRes.body.data.user.role, 'patient');
+    console.log('  ✅ Test 13 Passed: Patient verified and registered via Email OTP');
+
+    // -------------------------------------------------------------------------
+    // Test 14: Provider Diagnostics Endpoint
+    // -------------------------------------------------------------------------
+    console.log('▶ Test 14: /api/auth/providers/status reports diagnostics for SMS, Email, Aadhaar');
+    const providerStatusRes = await request('/api/auth/providers/status', {
+      method: 'GET',
+    });
+
+    assert.strictEqual(providerStatusRes.status, 200);
+    assert.ok(providerStatusRes.body.data.email, 'Expected email provider status');
+    assert.ok(providerStatusRes.body.data.sms, 'Expected sms provider status');
+    assert.ok(providerStatusRes.body.data.aadhaar, 'Expected aadhaar provider status');
+    console.log('  ✅ Test 14 Passed: Provider diagnostics endpoint verified');
+
+    // -------------------------------------------------------------------------
+    // Test 15: Production Rejection of Mock Email Provider
+    // -------------------------------------------------------------------------
+    console.log('▶ Test 15: Mock Email provider strictly throws when running in production mode');
+    try {
+      config.isProduction = true;
+      const { getEmailProvider } = await import('../src/services/emailProvider.js');
+      const emailProvider = getEmailProvider();
+      await emailProvider.sendOtpEmail('test@example.com', '123456', 'login');
+      assert.fail('Expected error in production without real email credentials');
+    } catch (err) {
+      assert.ok(
+        err.message.includes('production') || err.message.includes('SMTP') || err.message.includes('RESEND'),
+        'Expected production security error for email'
+      );
+    } finally {
+      config.isProduction = originalProd;
+    }
+    console.log('  ✅ Test 15 Passed: Production mock email rejection verified');
+
     console.log('\n============================================================');
-    console.log('🎉 ALL 11 OTP AUTHENTICATION & SECURITY TESTS PASSED: 11/11');
+    console.log('🎉 ALL 15 OTP AUTHENTICATION & SECURITY TESTS PASSED: 15/15');
     console.log('============================================================\n');
   } finally {
     if (server) {

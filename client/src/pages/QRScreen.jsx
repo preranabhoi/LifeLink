@@ -90,9 +90,11 @@ export const QRScreen = () => {
     loadPatientQR();
   }, []);
 
-  const displayPayload =
-    qrInfo.qrPayload ||
-    JSON.stringify({ app: 'LifeLink', token: qrInfo.qrToken, v: 1 });
+  const canonicalEmergencyUrl = qrInfo.qrToken
+    ? `${window.location.origin}/emergency/${qrInfo.qrToken}`
+    : '';
+
+  const displayPayload = canonicalEmergencyUrl || qrInfo.qrPayload || '';
 
   // Handle QR Regeneration / Token Rotation
   const handleRegenerateQR = async () => {

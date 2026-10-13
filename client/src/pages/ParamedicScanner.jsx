@@ -47,54 +47,12 @@ export const ParamedicScanner = () => {
    * Handle Scanned or Manually Submitted QR Token
    */
   const handleResolveQR = async (scannedToken) => {
-    setIsResolving(true);
-    setResolveError('');
-    setErrorType('');
-
-    try {
-      const res = await qrService.resolveQR(scannedToken);
-
-      if (res?.success && res.data) {
-        // Log access in client audit trail context for demonstration
-        const accessorName = currentUser?.fullName || (currentRole === 'doctor' ? 'Dr. Amit Deshmukh' : 'Paramedic Rohit Patil');
-        const accessorRole = currentRole === 'doctor' ? 'Doctor (MD Emergency Medicine)' : 'LifeLink Paramedic';
-        logAuditAccess(accessorName, accessorRole, 'ACCESS GRANTED');
-
-        // Navigate to Access Result screen with live resolved payload
-        navigate('/access-result', {
-          state: {
-            resolvedData: res.data,
-            scannedToken,
-          },
-        });
-      }
-    } catch (err) {
-      console.warn('QR resolution failed:', err);
-      const status = err?.status || err?.response?.status;
-      const message = err?.message || 'Failed to verify emergency QR token.';
-
-      if (status === 403) {
-        setErrorType('forbidden');
-        setResolveError(
-          message || 'Access Forbidden: Your account is pending verification or lacks authorization to access this patient record.'
-        );
-      } else if (status === 404) {
-        setErrorType('not_found');
-        setResolveError(
-          'QR Code Invalid or Revoked: The scanned emergency identifier does not match any active patient record.'
-        );
-      } else if (status === 401) {
-        setErrorType('unauthorized');
-        setResolveError(
-          'Session Expired: You must be logged in as an authorized paramedic or doctor to resolve emergency QR codes.'
-        );
-      } else {
-        setErrorType('generic');
-        setResolveError(message);
-      }
-    } finally {
-      setIsResolving(false);
+    if (!scannedToken) return;
+    let cleanToken = scannedToken.trim();
+    if (cleanToken.includes('/emergency/')) {
+      cleanToken = cleanToken.split('/emergency/')[1].split(/[?#]/)[0];
     }
+    navigate(`/emergency/${cleanToken}`);
   };
 
   const isDoctor = currentRole === 'doctor';
