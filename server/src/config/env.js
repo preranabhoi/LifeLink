@@ -1,7 +1,13 @@
 import dotenv from 'dotenv';
+import path from 'path';
+import fs from 'fs';
 
-// Load environment variables from .env file
+// Load environment variables from .env file (check root and server folder)
 dotenv.config();
+const serverEnvPath = path.resolve(process.cwd(), 'server', '.env');
+if (fs.existsSync(serverEnvPath)) {
+  dotenv.config({ path: serverEnvPath });
+}
 
 const parsePort = (val, defaultPort = 5000) => {
   const port = parseInt(val, 10);

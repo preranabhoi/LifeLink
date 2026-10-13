@@ -15,12 +15,13 @@ const userSchema = new mongoose.Schema(
     },
     email: {
       type: String,
+      required: [true, 'Email address is required'],
       trim: true,
       lowercase: true,
       unique: true,
-      sparse: true,
+      index: true,
       match: [
-        /^\w+([.-]?\w+)*@\w+([.-]?\w+)*(\.\w{2,3})+$/,
+        /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
         'Please enter a valid email address',
       ],
     },
@@ -198,6 +199,11 @@ const userSchema = new mongoose.Schema(
 // Pre-save hook: Hash password securely before storing
 userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) {
+    return next();
+  }
+
+  // If already a valid bcrypt hash, skip hashing again
+  if (/^\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(this.password)) {
     return next();
   }
 

@@ -26,15 +26,15 @@ export const Welcome = () => {
     <div className="max-w-xl mx-auto py-3 px-3 sm:px-0 space-y-5">
       {/* Brand Header */}
       <div className="text-center space-y-2 pt-1">
-        <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-tr from-sky-600 via-teal-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-teal-700/20">
+        <div className="w-16 h-16 mx-auto rounded-3xl bg-lifelink-600 text-white flex items-center justify-center shadow-lg shadow-lifelink-600/20">
           <HeartPulse className="w-9 h-9" />
         </div>
         <div>
           <div className="flex items-center justify-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-              Life<span className="text-teal-600">Link</span>
+              Life<span className="text-lifelink-600">Link</span>
             </h1>
-            <Badge variant="teal" size="sm">
+            <Badge variant="blue" size="sm">
               Team LifeSync
             </Badge>
           </div>
@@ -49,7 +49,7 @@ export const Welcome = () => {
 
       {/* Role Selection Directive */}
       <div className="text-center pt-1">
-        <span className="text-xs font-bold uppercase tracking-wider text-teal-800 bg-teal-50 px-3 py-1 rounded-full border border-teal-200">
+        <span className="text-xs font-bold uppercase tracking-wider text-lifelink-700 bg-sky-50 px-3 py-1 rounded-full border border-sky-100">
           Select Your Healthcare Role
         </span>
       </div>
@@ -57,9 +57,9 @@ export const Welcome = () => {
       {/* 3 Prominent Role Cards */}
       <div className="space-y-4">
         {/* Role 1: Patient */}
-        <Card className="p-4 sm:p-5 border-2 border-slate-200/90 hover:border-teal-500 transition-all shadow-sm">
+        <Card className="p-4 sm:p-5 border-2 border-slate-200/90 hover:border-lifelink-500 transition-all shadow-sm">
           <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-100">
+            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-lifelink-600 flex items-center justify-center shrink-0 border border-sky-100">
               <User className="w-6 h-6" />
             </div>
             <div className="flex-1 min-w-0">
@@ -67,7 +67,7 @@ export const Welcome = () => {
                 <h3 className="text-base font-bold text-slate-900">
                   Patient
                 </h3>
-                <Badge variant="teal" size="sm" icon={QrCode}>
+                <Badge variant="blue" size="sm" icon={QrCode}>
                   Emergency QR
                 </Badge>
               </div>
@@ -81,7 +81,7 @@ export const Welcome = () => {
                   type="button"
                   id="btn-patient-login"
                   onClick={() => handleRoleAction('patient', 'login')}
-                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 transition-colors border border-teal-200"
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-lifelink-700 bg-sky-50 hover:bg-sky-100 transition-colors border border-sky-200"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   Login
@@ -90,7 +90,7 @@ export const Welcome = () => {
                   type="button"
                   id="btn-patient-register"
                   onClick={() => handleRoleAction('patient', 'register')}
-                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 transition-colors shadow-sm shadow-teal-600/30"
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-white bg-lifelink-600 hover:bg-lifelink-700 transition-colors shadow-sm shadow-lifelink-600/30"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Create Account
@@ -101,9 +101,9 @@ export const Welcome = () => {
         </Card>
 
         {/* Role 2: Doctor */}
-        <Card className="p-4 sm:p-5 border-2 border-slate-200/90 hover:border-sky-500 transition-all shadow-sm">
+        <Card className="p-4 sm:p-5 border-2 border-slate-200/90 hover:border-lifelink-500 transition-all shadow-sm">
           <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 border border-sky-100">
+            <div className="w-12 h-12 rounded-2xl bg-sky-50 text-lifelink-600 flex items-center justify-center shrink-0 border border-sky-100">
               <Stethoscope className="w-6 h-6" />
             </div>
             <div className="flex-1 min-w-0">
@@ -125,7 +125,7 @@ export const Welcome = () => {
                   type="button"
                   id="btn-doctor-login"
                   onClick={() => handleRoleAction('doctor', 'login')}
-                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 transition-colors border border-sky-200"
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-lifelink-700 bg-sky-50 hover:bg-sky-100 transition-colors border border-sky-200"
                 >
                   <LogIn className="w-3.5 h-3.5" />
                   Login
@@ -134,7 +134,7 @@ export const Welcome = () => {
                   type="button"
                   id="btn-doctor-register"
                   onClick={() => handleRoleAction('doctor', 'register')}
-                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 transition-colors shadow-sm shadow-sky-600/30"
+                  className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold text-white bg-lifelink-600 hover:bg-lifelink-700 transition-colors shadow-sm shadow-lifelink-600/30"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   Register Doctor
@@ -192,7 +192,7 @@ export const Welcome = () => {
       {/* Security & Access Guarantee Banner */}
       <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 text-center space-y-1">
         <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700">
-          <Lock className="w-3.5 h-3.5 text-teal-600" />
+          <Lock className="w-3.5 h-3.5 text-lifelink-600" />
           Server-Side Role Authorization & Full Audit Logging
         </div>
         <p className="text-[11px] text-slate-500">

@@ -73,12 +73,22 @@ NODE_ENV=development
 CLIENT_URL=http://localhost:5173
 BODY_LIMIT=1mb
 
-# MongoDB Atlas Connection String (Replace <username> and <password>)
-MONGODB_URI=mongodb+srv://<username>:<password>@cluster0.mongodb.net/lifelink_db?retryWrites=true&w=majority
+# MongoDB Connection String
+MONGODB_URI=mongodb://127.0.0.1:27017/lifelink_db
 
 # Authentication
-JWT_SECRET=your_jwt_secret_key_change_in_production_min_32_chars
+JWT_SECRET=lifelink_secure_jwt_secret_key_minimum_32_characters_2026
 JWT_EXPIRES_IN=7d
+
+# Gmail SMTP OTP Configuration (Nodemailer)
+# 1. Google Account > Security > 2-Step Verification > App passwords
+# 2. Generate 16-character App password and paste into SMTP_PASS:
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=your_email@gmail.com
+SMTP_PASS=your_16_character_gmail_app_password
+EMAIL_FROM=LifeLink Emergency <your_email@gmail.com>
 ```
 
 #### Client Setup (`client/.env`)

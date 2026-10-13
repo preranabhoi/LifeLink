@@ -150,26 +150,46 @@ class MockEmailProvider extends EmailProvider {
 class SmtpEmailProvider extends EmailProvider {
   constructor({ host, port, user, pass, secure, from }) {
     super();
-    this.host = host;
+    this.host = host || 'smtp.gmail.com';
     this.port = parseInt(port, 10) || 587;
     this.user = user;
     this.pass = pass;
     this.secure = secure === 'true' || this.port === 465;
     this.from = from || `LifeLink Emergency <${user}>`;
 
-    this.transporter = nodemailer.createTransport({
-      host: this.host,
-      port: this.port,
-      secure: this.secure,
-      auth: {
-        user: this.user,
-        pass: this.pass,
-      },
-    });
+    const isGmail =
+      this.host === 'smtp.gmail.com' ||
+      (typeof this.user === 'string' && this.user.endsWith('@gmail.com'));
+
+    const transportOpts = isGmail
+      ? {
+          service: 'gmail',
+          auth: {
+            user: this.user,
+            pass: this.pass,
+          },
+        }
+      : {
+          host: this.host,
+          port: this.port,
+          secure: this.secure,
+          auth: {
+            user: this.user,
+            pass: this.pass,
+          },
+        };
+
+    this.transporter = nodemailer.createTransport(transportOpts);
   }
 
   isConfigured() {
-    return Boolean(this.host && this.user && this.pass && !this.host.includes('example.com'));
+    return Boolean(
+      this.user &&
+      this.pass &&
+      !this.user.includes('your_') &&
+      !this.pass.includes('your_') &&
+      !this.user.includes('example.com')
+    );
   }
 
   getStatus() {
@@ -186,6 +206,12 @@ class SmtpEmailProvider extends EmailProvider {
   }
 
   async sendOtpEmail(email, otp, purpose) {
+    if (!this.isConfigured()) {
+      throw new Error(
+        'Email credentials are not configured. Please set SMTP_USER and SMTP_PASS (Gmail 16-character App Password) in server/.env.'
+      );
+    }
+
     const html = generateLifeLinkEmailTemplate(otp, purpose);
     const subject = `Your LifeLink Verification Code: ${otp}`;
 
@@ -277,7 +303,10 @@ export const getEmailProvider = () => {
   const providerType = (process.env.EMAIL_PROVIDER || '').toLowerCase();
 
   // 1. Resend API
-  if (providerType === 'resend' || process.env.RESEND_API_KEY) {
+  if (
+    providerType === 'resend' ||
+    (process.env.RESEND_API_KEY && !process.env.RESEND_API_KEY.includes('your_'))
+  ) {
     const resend = new ResendEmailProvider(
       process.env.RESEND_API_KEY,
       process.env.EMAIL_FROM
@@ -285,14 +314,20 @@ export const getEmailProvider = () => {
     if (resend.isConfigured()) return resend;
   }
 
-  // 2. Standard SMTP
+  // 2. Standard SMTP / Gmail
   if (
     providerType === 'smtp' ||
-    (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
+    providerType === 'gmail' ||
+    Boolean(
+      process.env.SMTP_USER &&
+      process.env.SMTP_PASS &&
+      !process.env.SMTP_USER.includes('your_') &&
+      !process.env.SMTP_PASS.includes('your_')
+    )
   ) {
     const smtp = new SmtpEmailProvider({
-      host: process.env.SMTP_HOST,
-      port: process.env.SMTP_PORT,
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: process.env.SMTP_PORT || 587,
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
       secure: process.env.SMTP_SECURE,
@@ -301,14 +336,14 @@ export const getEmailProvider = () => {
     if (smtp.isConfigured()) return smtp;
   }
 
-  // 3. In production with no configured provider, throw explicit error
-  if (config.isProduction) {
+  // 3. In production, strictly reject unconfigured email provider
+  if (config.isProduction || process.env.NODE_ENV === 'production') {
     throw new Error(
-      'Email verification is not configured yet. Set SMTP_HOST, SMTP_USER, and SMTP_PASS or RESEND_API_KEY in environment variables.'
+      'Production error: Email verification provider is not configured. Please configure SMTP (Gmail App Password) or RESEND_API_KEY.'
     );
   }
 
-  // 4. Default to Mock in development
+  // 4. For non-production test environments, use MockEmailProvider
   return new MockEmailProvider();
 };
 

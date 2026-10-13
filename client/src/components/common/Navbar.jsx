@@ -70,15 +70,15 @@ export const Navbar = ({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         {/* Brand Logo & Team Name */}
         <Link to="/welcome" className="flex items-center gap-3 group">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 via-teal-600 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-teal-500/20 group-hover:scale-105 transition-transform">
+          <div className="w-10 h-10 rounded-xl bg-lifelink-600 flex items-center justify-center text-white shadow-md shadow-lifelink-600/20 group-hover:scale-105 transition-transform">
             <HeartPulse className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xl font-extrabold tracking-tight text-slate-900">
-                Life<span className="text-teal-600">Link</span>
+              <span className="text-xl font-extrabold tracking-tight text-lifelink-600">
+                LifeLink
               </span>
-              <span className="text-[10px] uppercase font-bold tracking-widest px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-100">
+              <span className="text-[10px] uppercase font-bold tracking-widest px-1.5 py-0.5 rounded bg-sky-50 text-lifelink-700 border border-sky-100">
                 LifeSync
               </span>
             </div>

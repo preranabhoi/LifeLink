@@ -14,6 +14,7 @@ import {
   Lock,
   Upload,
   Image,
+  Zap,
 } from 'lucide-react';
 import Button from './Button';
 import Input from './Input';
@@ -317,37 +318,48 @@ export const QRScanner = ({
             </div>
           </div>
         )}
-
         {/* Active Scanning Overlay Controls */}
         {isScanning && (
           <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-4 z-20">
-            <div className="flex justify-between items-center pointer-events-auto">
-              <span className="text-[11px] font-bold text-white bg-slate-900/80 backdrop-blur-md px-3 py-1 rounded-full border border-slate-700 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                Live Camera Scanner
+            {/* Top Frame Guidance matching Image 2 Screen 3 */}
+            <div className="text-center pt-2">
+              <span className="text-xs font-semibold text-white/90 drop-shadow-md">
+                Align the QR code within the frame
               </span>
-
-              <button
-                type="button"
-                onClick={stopCameraScanner}
-                className="text-xs font-bold bg-rose-600/90 hover:bg-rose-600 text-white px-3 py-1 rounded-full shadow-md backdrop-blur-md transition-colors pointer-events-auto"
-              >
-                Stop Scanner
-              </button>
             </div>
 
-            {/* Target Reticle */}
-            <div className="relative w-52 h-52 self-center flex items-center justify-center">
-              <div className="absolute top-0 left-0 w-6 h-6 border-t-4 border-l-4 border-lifelink-400 rounded-tl-lg" />
-              <div className="absolute top-0 right-0 w-6 h-6 border-t-4 border-r-4 border-lifelink-400 rounded-tr-lg" />
-              <div className="absolute bottom-0 left-0 w-6 h-6 border-b-4 border-l-4 border-lifelink-400 rounded-bl-lg" />
-              <div className="absolute bottom-0 right-0 w-6 h-6 border-b-4 border-r-4 border-lifelink-400 rounded-br-lg" />
+            {/* Target Reticle with glowing blue corners matching Image 2 Screen 3 */}
+            <div className="relative w-56 h-56 self-center flex items-center justify-center">
+              <div className="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-lifelink-400 rounded-tl-xl shadow-[0_0_12px_rgba(56,162,255,0.6)]" />
+              <div className="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-lifelink-400 rounded-tr-xl shadow-[0_0_12px_rgba(56,162,255,0.6)]" />
+              <div className="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-lifelink-400 rounded-bl-xl shadow-[0_0_12px_rgba(56,162,255,0.6)]" />
+              <div className="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-lifelink-400 rounded-br-xl shadow-[0_0_12px_rgba(56,162,255,0.6)]" />
               <div className="w-full h-0.5 bg-gradient-to-r from-transparent via-lifelink-400 to-transparent animate-bounce duration-1000" />
             </div>
 
-            <p className="text-[11px] text-center text-slate-300 bg-slate-950/70 py-1 rounded-lg">
-              Align LifeLink QR code within target brackets
-            </p>
+            {/* Bottom Controls inside Viewfinder matching Image 2 Screen 3 */}
+            <div className="flex items-center justify-between pointer-events-auto pb-1 px-2">
+              <button
+                type="button"
+                onClick={stopCameraScanner}
+                className="text-[11px] font-bold bg-slate-900/80 hover:bg-slate-900 text-slate-200 px-3 py-1.5 rounded-full border border-slate-700 backdrop-blur-md"
+              >
+                Cancel
+              </button>
+
+              {/* Torch Button */}
+              <button
+                type="button"
+                className="w-10 h-10 rounded-full bg-slate-900/90 hover:bg-slate-800 text-white flex items-center justify-center border border-slate-700 shadow-md backdrop-blur-md transition-all active:scale-95"
+                title="Toggle Torch"
+              >
+                <Zap className="w-5 h-5 text-amber-300" />
+              </button>
+
+              <span className="text-[11px] font-bold text-white bg-slate-900/80 px-2.5 py-1 rounded-full border border-slate-700">
+                Live
+              </span>
+            </div>
           </div>
         )}
 
@@ -364,6 +376,14 @@ export const QRScanner = ({
           </div>
         )}
       </div>
+
+      {/* Tips Card matching Image 2 Screen 3 */}
+      <Card className="p-4 border border-slate-200 bg-white shadow-sm space-y-1">
+        <h4 className="text-xs font-bold text-slate-900">Tips</h4>
+        <p className="text-xs text-slate-600 leading-relaxed">
+          Ask the patient to show their LifeLink Health QR on lock screen.
+        </p>
+      </Card>
 
       {/* 2. Permission & Hardware Alerts */}
       {permissionDenied && (

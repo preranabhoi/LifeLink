@@ -35,10 +35,10 @@ export const DoctorDashboard = () => {
   const [submitting, setSubmitting] = useState(false);
   const [statusInfo, setStatusInfo] = useState({
     doctorVerificationStatus: doctorData.doctorVerificationStatus || 'pending',
-    medicalRegistrationNumber: doctorData.medicalRegistrationNumber || 'MCI-2018-884920',
-    stateMedicalCouncil: doctorData.stateMedicalCouncil || 'Maharashtra Medical Council',
-    hospitalName: doctorData.hospitalName || 'Ruby Hall Clinic, Pune',
-    specialization: doctorData.specialization || 'Emergency Medicine',
+    medicalRegistrationNumber: doctorData.medicalRegistrationNumber || '',
+    stateMedicalCouncil: doctorData.stateMedicalCouncil || '',
+    hospitalName: doctorData.hospitalName || '',
+    specialization: doctorData.specialization || '',
     verificationRejectionReason: '',
   });
 

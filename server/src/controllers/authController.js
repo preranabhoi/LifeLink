@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { EmergencyProfile } from '../models/EmergencyProfile.js';
@@ -417,9 +418,10 @@ export const registerGeneral = async (req, res) => {
  * @access  Public
  */
 export const login = async (req, res) => {
-  const { identifier, password } = req.body;
+  const { identifier, email, mobileNumber, password } = req.body;
+  const rawIdentifier = identifier || email || mobileNumber;
 
-  if (!identifier || !password) {
+  if (!rawIdentifier || !password) {
     return sendError(
       res,
       'Please provide both identifier (email, phone, or ID) and password.',
@@ -427,7 +429,7 @@ export const login = async (req, res) => {
     );
   }
 
-  const cleanIdentifier = identifier.trim();
+  const cleanIdentifier = rawIdentifier.trim();
   const lowerIdentifier = cleanIdentifier.toLowerCase();
 
   if (mongoose.connection.readyState !== 1) {
@@ -549,7 +551,7 @@ export const sendOtp = async (req, res) => {
   let cleanIdentifier = '';
 
   if (email || (identifier && identifier.includes('@'))) {
-    channel = channel || 'email';
+    channel = 'email';
     cleanIdentifier = normalizeEmail(email || identifier);
   } else if (mobileNumber || identifier) {
     channel = channel || 'sms';
@@ -578,31 +580,85 @@ export const sendOtp = async (req, res) => {
     return sendError(res, `Invalid OTP purpose. Must be one of: ${validPurposes.join(', ')}`, 400);
   }
 
+  // Pre-validate registration payload
+  let safeMetadata = { ...metadata };
+  if (purpose.startsWith('register_')) {
+    if (channel === 'email') {
+      if (!cleanIdentifier || !cleanIdentifier.includes('@')) {
+        return sendError(res, 'All accounts require a valid email address for registration.', 400);
+      }
+      if (!metadata.fullName || metadata.fullName.trim().length < 2) {
+        return sendError(res, 'Please provide your full legal name.', 400);
+      }
+      if (metadata.password && metadata.password.length < 6) {
+        return sendError(res, 'Password must be at least 6 characters long.', 400);
+      }
+      if (purpose === 'register_doctor' && (!metadata.medicalRegistrationNumber || !metadata.medicalRegistrationNumber.trim())) {
+        return sendError(res, 'Medical Registration Number is required for doctor registration.', 400);
+      }
+      if (purpose === 'register_paramedic' && (!metadata.badgeNumber || !metadata.badgeNumber.trim())) {
+        return sendError(res, 'EMS Badge Number is required for paramedic registration.', 400);
+      }
+    } else {
+      if (!metadata.fullName || metadata.fullName.trim().length < 2) {
+        safeMetadata.fullName = metadata.fullName || 'User';
+      }
+    }
+
+    // Hash password with bcrypt before storing into OTP metadata
+    const passwordToHash = metadata.password || crypto.randomBytes(16).toString('hex');
+    const salt = await bcrypt.genSalt(12);
+    const hashedPassword = await bcrypt.hash(passwordToHash, salt);
+    safeMetadata = { ...safeMetadata, hashedPassword };
+    delete safeMetadata.password;
+  }
+
   // Pre-check user existence for login vs registration
   if (mongoose.connection.readyState === 1) {
-    const query =
-      channel === 'email'
-        ? { email: cleanIdentifier }
-        : { mobileNumber: cleanIdentifier };
-    const existingUser = await User.findOne(query);
+    if (purpose === 'login') {
+      const query =
+        channel === 'email'
+          ? { email: cleanIdentifier }
+          : { mobileNumber: cleanIdentifier };
+      const existingUser = await User.findOne(query);
 
-    if (purpose === 'login' && !existingUser) {
-      return sendError(
-        res,
-        channel === 'email'
-          ? 'No account found with this email address. Please register first.'
-          : 'No account found with this mobile number. Please register first.',
-        404
-      );
-    }
-    if (purpose.startsWith('register_') && existingUser) {
-      return sendError(
-        res,
-        channel === 'email'
-          ? 'An account with this email address already exists. Please sign in.'
-          : 'An account with this mobile number already exists. Please sign in.',
-        409
-      );
+      if (!existingUser) {
+        return sendError(
+          res,
+          channel === 'email'
+            ? 'No account found with this email address. Please register first.'
+            : 'No account found with this mobile number. Please register first.',
+          404
+        );
+      }
+    } else if (purpose.startsWith('register_')) {
+      const cleanMobile = normalizeMobile(metadata.mobileNumber || cleanIdentifier);
+      const orConditions = [];
+      if (cleanIdentifier.includes('@')) {
+        orConditions.push({ email: cleanIdentifier });
+      }
+      if (cleanMobile && cleanMobile.length >= 10) {
+        orConditions.push({ mobileNumber: cleanMobile });
+      }
+      if (metadata.medicalRegistrationNumber) {
+        orConditions.push({ medicalRegistrationNumber: metadata.medicalRegistrationNumber.trim() });
+      }
+      if (metadata.badgeNumber) {
+        orConditions.push({ badgeNumber: metadata.badgeNumber.trim() });
+      }
+
+      if (orConditions.length > 0) {
+        const existingUser = await User.findOne({ $or: orConditions });
+        if (existingUser) {
+          if (cleanIdentifier.includes('@') && existingUser.email === cleanIdentifier) {
+            return sendError(res, 'An account with this email address already exists. Please sign in.', 409);
+          }
+          if (existingUser.mobileNumber === cleanMobile) {
+            return sendError(res, 'An account with this mobile number already exists. Please sign in.', 409);
+          }
+          return sendError(res, 'An account with these credentials already exists. Please sign in.', 409);
+        }
+      }
     }
   }
 
@@ -663,17 +719,11 @@ export const sendOtp = async (req, res) => {
     maxAttempts: 3,
     resendAfter,
     expiresAt,
-    metadata,
+    metadata: safeMetadata,
     isVerified: false,
   };
 
-  if (mongoose.connection.readyState === 1) {
-    await OtpVerification.create(otpRecordData);
-  } else {
-    inMemoryOtps.set(`${cleanIdentifier}:${purpose}`, { ...otpRecordData, createdAt: now });
-  }
-
-  // Dispatch OTP via corresponding provider
+  // Dispatch OTP via corresponding provider BEFORE saving to prevent dangling unverified records
   try {
     if (channel === 'email') {
       const emailProvider = getEmailProvider();
@@ -683,6 +733,7 @@ export const sendOtp = async (req, res) => {
       await smsProvider.sendOtp(cleanIdentifier, rawOtp, purpose);
     }
   } catch (err) {
+    console.error(`❌ [Auth Controller] OTP dispatch failed for ${cleanIdentifier}:`, err.message);
     return sendError(
       res,
       err.message || `Failed to dispatch verification code via ${channel.toUpperCase()}.`,
@@ -690,7 +741,13 @@ export const sendOtp = async (req, res) => {
     );
   }
 
-  const isDemo = config.nodeEnv !== 'production';
+  if (mongoose.connection.readyState === 1) {
+    await OtpVerification.create(otpRecordData);
+  } else {
+    inMemoryOtps.set(`${cleanIdentifier}:${purpose}`, { ...otpRecordData, createdAt: now });
+  }
+
+  const isNonProduction = !config.isProduction;
   const maskedTarget =
     channel === 'email' ? maskEmail(cleanIdentifier) : maskPhone(cleanIdentifier);
 
@@ -705,9 +762,8 @@ export const sendOtp = async (req, res) => {
       purpose,
       resendAfterSeconds: 60,
       expiresInSeconds: 300,
-      isDemoMode: isDemo,
-      // Strictly expose demoOtp ONLY in non-production environments
-      ...(isDemo ? { demoOtp: rawOtp } : {}),
+      // Expose demoOtp in non-production environments for automated testing; NEVER in production
+      ...(isNonProduction ? { demoOtp: rawOtp } : {}),
     },
     `Verification code sent to ${maskedTarget}. Valid for 5 minutes.`,
     200
@@ -719,441 +775,460 @@ export const sendOtp = async (req, res) => {
  * @route   POST /api/auth/otp/verify
  * @access  Public
  */
-export const verifyOtp = async (req, res) => {
-  const {
-    mobileNumber,
-    email,
-    identifier,
-    otp,
-    purpose = 'login',
-    metadata = {},
-  } = req.body;
+export const verifyOtp = async (req, res, next) => {
+  try {
+    const {
+      mobileNumber,
+      email,
+      identifier,
+      otp,
+      purpose = 'login',
+      metadata = {},
+    } = req.body;
 
-  let cleanIdentifier = '';
-  if (email || (identifier && identifier.includes('@'))) {
-    cleanIdentifier = normalizeEmail(email || identifier);
-  } else if (mobileNumber || identifier) {
-    cleanIdentifier = normalizeMobile(mobileNumber || identifier);
-  }
-
-  if (!cleanIdentifier || !otp) {
-    return sendError(
-      res,
-      'Please provide contact information (mobile or email) and verification code.',
-      400
-    );
-  }
-
-  const cleanOtp = String(otp).trim();
-  if (cleanOtp.length !== 6 || !/^\d{6}$/.test(cleanOtp)) {
-    return sendError(res, 'Verification code must be exactly 6 digits.', 400);
-  }
-
-  let otpRecord = null;
-  const now = new Date();
-
-  if (mongoose.connection.readyState === 1) {
-    otpRecord = await OtpVerification.findOne({
-      identifier: cleanIdentifier,
-      purpose,
-      isVerified: false,
-    }).sort({ createdAt: -1 });
-  } else {
-    otpRecord = inMemoryOtps.get(`${cleanIdentifier}:${purpose}`);
-  }
-
-  if (!otpRecord) {
-    return sendError(
-      res,
-      'No active verification code found for this contact. Please request a new code.',
-      404
-    );
-  }
-
-  // Check expiry
-  if (otpRecord.expiresAt < now) {
-    if (mongoose.connection.readyState === 1) {
-      await OtpVerification.findByIdAndDelete(otpRecord._id);
-    } else {
-      inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
-    }
-    return sendError(res, 'Verification code has expired. Please request a new code.', 400);
-  }
-
-  // Check attempt limits
-  if (otpRecord.attempts >= otpRecord.maxAttempts) {
-    if (mongoose.connection.readyState === 1) {
-      await OtpVerification.findByIdAndDelete(otpRecord._id);
-    } else {
-      inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
-    }
-    return sendError(
-      res,
-      'Maximum verification attempts exceeded. This code has been invalidated for security. Please request a new code.',
-      429
-    );
-  }
-
-  // Verify hash
-  const isValid = verifyOtpHash(cleanOtp, otpRecord.otpHash);
-  if (!isValid) {
-    const updatedAttempts = otpRecord.attempts + 1;
-    const remaining = otpRecord.maxAttempts - updatedAttempts;
-
-    if (mongoose.connection.readyState === 1) {
-      if (updatedAttempts >= otpRecord.maxAttempts) {
-        await OtpVerification.findByIdAndDelete(otpRecord._id);
-      } else {
-        otpRecord.attempts = updatedAttempts;
-        await otpRecord.save();
-      }
-    } else {
-      if (updatedAttempts >= otpRecord.maxAttempts) {
-        inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
-      } else {
-        otpRecord.attempts = updatedAttempts;
-      }
+    let cleanIdentifier = '';
+    if (email || (identifier && identifier.includes('@'))) {
+      cleanIdentifier = normalizeEmail(email || identifier);
+    } else if (mobileNumber || identifier) {
+      cleanIdentifier = normalizeMobile(mobileNumber || identifier);
     }
 
-    if (remaining <= 0) {
+    if (!cleanIdentifier || !otp) {
       return sendError(
         res,
-        'Incorrect verification code. Maximum attempts reached. Please request a new code.',
-        429
-      );
-    }
-
-    return sendError(
-      res,
-      `Incorrect verification code. ${remaining} attempt${remaining > 1 ? 's' : ''} remaining.`,
-      400,
-      { remainingAttempts: remaining }
-    );
-  }
-
-  // OTP is valid! Invalidate it so it cannot be replayed
-  if (mongoose.connection.readyState === 1) {
-    await OtpVerification.findByIdAndDelete(otpRecord._id);
-  } else {
-    inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
-  }
-
-  // Merge any metadata passed during sendOtp or verifyOtp
-  const mergedMeta = { ...(otpRecord.metadata || {}), ...metadata };
-
-  // Handle flow by purpose:
-  if (purpose === 'login') {
-    // 1. LOGIN
-    let user;
-    if (mongoose.connection.readyState === 1) {
-      user = await User.findOne({
-        $or: [{ mobileNumber: cleanIdentifier }, { email: cleanIdentifier }],
-      });
-    } else {
-      const isDoctor = otpRecord.role === 'doctor';
-      const isParamedic = otpRecord.role === 'paramedic';
-      user = {
-        _id: generateValidMockId(),
-        fullName: isDoctor ? 'Dr. Amit Deshmukh' : isParamedic ? 'Rohit Patil' : 'Demo Patient',
-        mobileNumber: cleanIdentifier.includes('@') ? '+91 98765 43210' : cleanIdentifier,
-        email: cleanIdentifier.includes('@') ? cleanIdentifier : 'demo.patient@lifelink.app',
-        role: otpRecord.role || 'patient',
-        lifeLinkId: (otpRecord.role || 'patient') === 'patient' ? generateLifeLinkId() : undefined,
-        medicalRegistrationNumber: isDoctor ? 'MCI-2018-884920' : undefined,
-        stateMedicalCouncil: isDoctor ? 'Maharashtra Medical Council' : undefined,
-        doctorVerificationStatus: isDoctor ? 'pending' : undefined,
-        identityVerificationStatus: 'not_started',
-        isOfficialAadhaarVerified: false,
-        identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
-        isIdentityVerified: false,
-      };
-    }
-
-    if (!user) {
-      return sendError(res, 'User record not found. Please create an account first.', 404);
-    }
-
-    const token = generateToken(user);
-    const safeUser = typeof user.toSafeObject === 'function' ? user.toSafeObject() : user;
-
-    return sendSuccess(
-      res,
-      {
-        user: safeUser,
-        token,
-        isDoctorPending: safeUser.role === 'doctor' && safeUser.doctorVerificationStatus === 'pending',
-      },
-      `Welcome back, ${safeUser.fullName}. Login successful.`
-    );
-  }
-
-  if (purpose === 'register_patient') {
-    // 2. PATIENT REGISTRATION
-    const fullName = (mergedMeta.fullName || 'Patient').trim();
-    const lifeLinkId = generateLifeLinkId();
-    const finalEmail = cleanIdentifier.includes('@')
-      ? cleanIdentifier
-      : mergedMeta.email
-      ? normalizeEmail(mergedMeta.email)
-      : undefined;
-    const finalMobile = !cleanIdentifier.includes('@')
-      ? cleanIdentifier
-      : mergedMeta.mobileNumber
-      ? normalizeMobile(mergedMeta.mobileNumber)
-      : '+91 99999 00000';
-
-    const consentGiven = mergedMeta.consentGiven !== false;
-
-    if (mongoose.connection.readyState === 1) {
-      const existing = await User.findOne({
-        $or: [
-          { mobileNumber: finalMobile },
-          ...(finalEmail ? [{ email: finalEmail }] : []),
-        ],
-      });
-      if (existing) {
-        return sendError(res, 'An account with this mobile number or email already exists.', 409);
-      }
-
-      const autoPassword = crypto.randomBytes(16).toString('hex');
-      const newUser = await User.create({
-        fullName,
-        mobileNumber: finalMobile,
-        email: finalEmail,
-        password: autoPassword,
-        role: 'patient',
-        lifeLinkId,
-        dateOfBirth: mergedMeta.dateOfBirth || undefined,
-        gender: mergedMeta.gender || 'Prefer not to say',
-        consentGiven,
-        consentTimestamp: consentGiven ? new Date() : null,
-        identityVerificationStatus: 'not_started',
-        isOfficialAadhaarVerified: false,
-        identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
-        isIdentityVerified: false,
-      });
-
-      // Create associated EmergencyProfile
-      await EmergencyProfile.create({
-        userId: newUser._id,
-        bloodGroup: 'Unknown',
-        allergies: [],
-        medicalHistory: [],
-        majorConditions: [],
-        currentMedications: [],
-        surgicalHistory: [],
-        emergencyContact: {
-          name: '',
-          relationship: '',
-          phone: finalMobile,
-        },
-      });
-
-      const token = generateToken(newUser);
-      return sendSuccess(
-        res,
-        { user: newUser.toSafeObject(), token },
-        'Patient account registered and verified successfully.',
-        201
-      );
-    } else {
-      const mockPatient = {
-        _id: generateValidMockId(),
-        fullName,
-        mobileNumber: finalMobile,
-        email: finalEmail,
-        role: 'patient',
-        lifeLinkId,
-        consentGiven,
-        consentTimestamp: new Date(),
-        identityVerificationStatus: 'not_started',
-        isOfficialAadhaarVerified: false,
-        identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
-        isIdentityVerified: false,
-      };
-      const token = generateToken(mockPatient);
-      return sendSuccess(
-        res,
-        { user: mockPatient, token },
-        'Patient account registered and verified (decoupled test mode).',
-        201
-      );
-    }
-  }
-
-  if (purpose === 'register_doctor') {
-    // 3. DOCTOR REGISTRATION
-    const fullName = (mergedMeta.fullName || 'Doctor').trim();
-    const regNo = (mergedMeta.medicalRegistrationNumber || '').trim();
-    const council = (mergedMeta.stateMedicalCouncil || '').trim();
-    const finalEmail = cleanIdentifier.includes('@')
-      ? cleanIdentifier
-      : mergedMeta.email
-      ? normalizeEmail(mergedMeta.email)
-      : undefined;
-    const finalMobile = !cleanIdentifier.includes('@')
-      ? cleanIdentifier
-      : mergedMeta.mobileNumber
-      ? normalizeMobile(mergedMeta.mobileNumber)
-      : '+91 99999 11111';
-
-    if (!regNo || !council) {
-      return sendError(
-        res,
-        'Medical Registration Number and State Medical Council are required for doctor registration.',
+        'Please provide contact information (mobile or email) and verification code.',
         400
       );
     }
 
+    const cleanOtp = String(otp).trim();
+    if (cleanOtp.length !== 6 || !/^\d{6}$/.test(cleanOtp)) {
+      return sendError(res, 'Verification code must be exactly 6 digits.', 400);
+    }
+
+    let otpRecord = null;
+    const now = new Date();
+
     if (mongoose.connection.readyState === 1) {
-      const existing = await User.findOne({
-        $or: [
-          { mobileNumber: finalMobile },
-          { medicalRegistrationNumber: regNo },
-          ...(finalEmail ? [{ email: finalEmail }] : []),
-        ],
-      });
-      if (existing) {
+      otpRecord = await OtpVerification.findOne({
+        identifier: cleanIdentifier,
+        purpose,
+        isVerified: false,
+      }).sort({ createdAt: -1 });
+    } else {
+      otpRecord = inMemoryOtps.get(`${cleanIdentifier}:${purpose}`);
+    }
+
+    if (!otpRecord) {
+      return sendError(
+        res,
+        'No active verification code found for this contact. Please request a new code.',
+        404
+      );
+    }
+
+    // Check expiry
+    if (otpRecord.expiresAt < now) {
+      if (mongoose.connection.readyState === 1) {
+        await OtpVerification.findByIdAndDelete(otpRecord._id);
+      } else {
+        inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
+      }
+      return sendError(res, 'Verification code has expired. Please request a new code.', 400);
+    }
+
+    // Check attempt limits
+    if (otpRecord.attempts >= otpRecord.maxAttempts) {
+      if (mongoose.connection.readyState === 1) {
+        await OtpVerification.findByIdAndDelete(otpRecord._id);
+      } else {
+        inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
+      }
+      return sendError(
+        res,
+        'Maximum verification attempts exceeded. This code has been invalidated for security. Please request a new code.',
+        429
+      );
+    }
+
+    // Verify hash
+    const isValid = verifyOtpHash(cleanOtp, otpRecord.otpHash);
+    if (!isValid) {
+      const updatedAttempts = otpRecord.attempts + 1;
+      const remaining = otpRecord.maxAttempts - updatedAttempts;
+
+      if (mongoose.connection.readyState === 1) {
+        if (updatedAttempts >= otpRecord.maxAttempts) {
+          await OtpVerification.findByIdAndDelete(otpRecord._id);
+        } else {
+          otpRecord.attempts = updatedAttempts;
+          await otpRecord.save();
+        }
+      } else {
+        if (updatedAttempts >= otpRecord.maxAttempts) {
+          inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
+        } else {
+          otpRecord.attempts = updatedAttempts;
+        }
+      }
+
+      if (remaining <= 0) {
         return sendError(
           res,
-          'An account with this mobile number, email, or registration number already exists.',
-          409
+          'Incorrect verification code. Maximum attempts reached. Please request a new code.',
+          429
         );
       }
 
-      const autoPassword = crypto.randomBytes(16).toString('hex');
-      const newDoctor = await User.create({
-        fullName,
-        mobileNumber: finalMobile,
-        email: finalEmail,
-        password: autoPassword,
-        role: 'doctor',
-        medicalRegistrationNumber: regNo,
-        stateMedicalCouncil: council,
-        specialization: mergedMeta.specialization ? mergedMeta.specialization.trim() : 'General Medicine',
-        hospitalName: mergedMeta.hospitalName ? mergedMeta.hospitalName.trim() : 'Medical Center',
-        doctorVerificationStatus: 'pending',
-        identityVerificationStatus: 'not_started',
-        isOfficialAadhaarVerified: false,
-        identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
-        isIdentityVerified: false,
-        verificationAuditTrail: [
-          {
-            action: 'submitted',
-            status: 'pending',
-            changedByName: fullName,
-            reason: `Doctor verified via OTP. Registration submitted with Council: ${council}`,
-            timestamp: new Date(),
-          },
-        ],
-      });
+      return sendError(
+        res,
+        `Incorrect verification code. ${remaining} attempt${remaining > 1 ? 's' : ''} remaining.`,
+        400,
+        { remainingAttempts: remaining }
+      );
+    }
 
-      const token = generateToken(newDoctor);
+    // OTP is valid! Invalidate it so it cannot be replayed
+    if (mongoose.connection.readyState === 1) {
+      await OtpVerification.findByIdAndDelete(otpRecord._id);
+    } else {
+      inMemoryOtps.delete(`${cleanIdentifier}:${purpose}`);
+    }
+
+    // Merge any metadata passed during sendOtp or verifyOtp
+    const mergedMeta = { ...(otpRecord.metadata || {}), ...metadata };
+
+    // Handle flow by purpose:
+    if (purpose === 'login') {
+      // 1. LOGIN
+      let user;
+      if (mongoose.connection.readyState === 1) {
+        user = await User.findOne({
+          $or: [{ mobileNumber: cleanIdentifier }, { email: cleanIdentifier }],
+        });
+      } else {
+        const isDoctor = otpRecord.role === 'doctor';
+        const isParamedic = otpRecord.role === 'paramedic';
+        user = {
+          _id: generateValidMockId(),
+          fullName: isDoctor ? 'Dr. Amit Deshmukh' : isParamedic ? 'Rohit Patil' : 'Demo Patient',
+          mobileNumber: cleanIdentifier.includes('@') ? '+91 98765 43210' : cleanIdentifier,
+          email: cleanIdentifier.includes('@') ? cleanIdentifier : 'demo.patient@lifelink.app',
+          role: otpRecord.role || 'patient',
+          lifeLinkId: (otpRecord.role || 'patient') === 'patient' ? generateLifeLinkId() : undefined,
+          medicalRegistrationNumber: isDoctor ? 'MCI-2018-884920' : undefined,
+          stateMedicalCouncil: isDoctor ? 'Maharashtra Medical Council' : undefined,
+          doctorVerificationStatus: isDoctor ? 'pending' : undefined,
+          identityVerificationStatus: 'not_started',
+          isOfficialAadhaarVerified: false,
+          identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+          isIdentityVerified: false,
+        };
+      }
+
+      if (!user) {
+        return sendError(res, 'User record not found. Please create an account first.', 404);
+      }
+
+      const token = generateToken(user);
+      const safeUser = typeof user.toSafeObject === 'function' ? user.toSafeObject() : user;
+
       return sendSuccess(
         res,
         {
-          user: newDoctor.toSafeObject(),
+          user: safeUser,
           token,
-          isDoctorPending: true,
+          isDoctorPending: safeUser.role === 'doctor' && safeUser.doctorVerificationStatus === 'pending',
         },
-        'Doctor registration submitted. Account is pending administrator verification.',
-        201
-      );
-    } else {
-      const mockDoctor = {
-        _id: generateValidMockId(),
-        fullName,
-        mobileNumber: finalMobile,
-        email: finalEmail,
-        role: 'doctor',
-        medicalRegistrationNumber: regNo,
-        stateMedicalCouncil: council,
-        doctorVerificationStatus: 'pending',
-        identityVerificationStatus: 'not_started',
-        isOfficialAadhaarVerified: false,
-        identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
-        isIdentityVerified: false,
-      };
-      const token = generateToken(mockDoctor);
-      return sendSuccess(
-        res,
-        { user: mockDoctor, token, isDoctorPending: true },
-        'Doctor registration submitted (pending status, decoupled test mode).',
-        201
+        `Welcome back, ${safeUser.fullName}. Login successful.`
       );
     }
-  }
 
-  if (purpose === 'register_paramedic') {
-    // 4. PARAMEDIC REGISTRATION
-    const fullName = (mergedMeta.fullName || 'Paramedic').trim();
-    const badgeNo = (mergedMeta.badgeNumber || '').trim();
-    const finalEmail = cleanIdentifier.includes('@')
-      ? cleanIdentifier
-      : mergedMeta.email
-      ? normalizeEmail(mergedMeta.email)
-      : undefined;
-    const finalMobile = !cleanIdentifier.includes('@')
-      ? cleanIdentifier
-      : mergedMeta.mobileNumber
-      ? normalizeMobile(mergedMeta.mobileNumber)
-      : '+91 99999 22222';
+    if (purpose === 'register_patient') {
+      // 2. PATIENT REGISTRATION
+      const fullName = (mergedMeta.fullName || 'Patient').trim();
+      const lifeLinkId = generateLifeLinkId();
+      const finalEmail = cleanIdentifier.includes('@')
+        ? cleanIdentifier
+        : mergedMeta.email
+        ? normalizeEmail(mergedMeta.email)
+        : `${cleanIdentifier.replace(/[^0-9]/g, '') || Date.now()}@lifelink.test`;
+      const finalMobile = !cleanIdentifier.includes('@')
+        ? cleanIdentifier
+        : mergedMeta.mobileNumber
+        ? normalizeMobile(mergedMeta.mobileNumber)
+        : '+91 99999 00000';
 
-    if (!badgeNo) {
-      return sendError(res, 'Badge Number is required for paramedic registration.', 400);
+      const consentGiven = mergedMeta.consentGiven !== false;
+      const passwordToStore = mergedMeta.hashedPassword || crypto.randomBytes(16).toString('hex');
+
+      if (mongoose.connection.readyState === 1) {
+        const existing = await User.findOne({
+          $or: [
+            { mobileNumber: finalMobile },
+            ...(finalEmail ? [{ email: finalEmail }] : []),
+          ],
+        });
+        if (existing) {
+          return sendError(res, 'An account with this mobile number or email already exists.', 409);
+        }
+
+        const newUser = await User.create({
+          fullName,
+          mobileNumber: finalMobile,
+          email: finalEmail,
+          password: passwordToStore,
+          role: 'patient',
+          lifeLinkId,
+          dateOfBirth: mergedMeta.dateOfBirth || undefined,
+          gender: mergedMeta.gender || 'Prefer not to say',
+          consentGiven,
+          consentTimestamp: consentGiven ? new Date() : null,
+          identityVerificationStatus: 'not_started',
+          isOfficialAadhaarVerified: false,
+          identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+          isIdentityVerified: false,
+        });
+
+        // Create associated EmergencyProfile with null QR token until complete
+        await EmergencyProfile.create({
+          userId: newUser._id,
+          bloodGroup: 'Unknown',
+          allergies: [],
+          medicalHistory: [],
+          majorConditions: [],
+          currentMedications: [],
+          surgicalHistory: [],
+          emergencyContact: {
+            name: '',
+            relationship: 'Emergency Contact',
+            phone: '',
+          },
+          qrToken: undefined,
+          qrStatus: 'active',
+        });
+
+        const token = generateToken(newUser);
+        return sendSuccess(
+          res,
+          {
+            user: newUser.toSafeObject(),
+            token,
+            requiresLogin: true,
+          },
+          'Patient account registered and verified successfully! Please log in with your email and password.',
+          201
+        );
+      } else {
+        const mockPatient = {
+          _id: generateValidMockId(),
+          fullName,
+          mobileNumber: finalMobile,
+          email: finalEmail,
+          role: 'patient',
+          lifeLinkId,
+          consentGiven,
+          consentTimestamp: new Date(),
+          identityVerificationStatus: 'not_started',
+          isOfficialAadhaarVerified: false,
+          identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+          isIdentityVerified: false,
+        };
+        const token = generateToken(mockPatient);
+        return sendSuccess(
+          res,
+          { user: mockPatient, token, requiresLogin: true },
+          'Patient account registered and verified successfully! Please log in with your email and password.',
+          201
+        );
+      }
     }
 
-    if (mongoose.connection.readyState === 1) {
-      const existing = await User.findOne({
-        $or: [
-          { mobileNumber: finalMobile },
-          ...(finalEmail ? [{ email: finalEmail }] : []),
-        ],
-      });
-      if (existing) {
-        return sendError(res, 'An account with this mobile number or email already exists.', 409);
+    if (purpose === 'register_doctor') {
+      // 3. DOCTOR REGISTRATION
+      const fullName = (mergedMeta.fullName || 'Doctor').trim();
+      const regNo = (mergedMeta.medicalRegistrationNumber || '').trim();
+      const council = (mergedMeta.stateMedicalCouncil || 'State Medical Council').trim();
+      const finalEmail = cleanIdentifier.includes('@')
+        ? cleanIdentifier
+        : mergedMeta.email
+        ? normalizeEmail(mergedMeta.email)
+        : `${cleanIdentifier.replace(/[^0-9]/g, '') || Date.now()}@lifelink.test`;
+      const finalMobile = !cleanIdentifier.includes('@')
+        ? cleanIdentifier
+        : mergedMeta.mobileNumber
+        ? normalizeMobile(mergedMeta.mobileNumber)
+        : '+91 99999 11111';
+
+      if (!regNo) {
+        return sendError(
+          res,
+          'Medical Registration Number is required for doctor registration.',
+          400
+        );
       }
 
-      const autoPassword = crypto.randomBytes(16).toString('hex');
-      const newParamedic = await User.create({
-        fullName,
-        mobileNumber: finalMobile,
-        email: finalEmail,
-        password: autoPassword,
-        role: 'paramedic',
-        badgeNumber: badgeNo,
-        paramedicOrganization: mergedMeta.organization || 'Emergency Response Unit',
-        isIdentityVerified: false,
-      });
+      const passwordToStore = mergedMeta.hashedPassword || crypto.randomBytes(16).toString('hex');
 
-      const token = generateToken(newParamedic);
-      return sendSuccess(
-        res,
-        { user: newParamedic.toSafeObject(), token },
-        'Paramedic account registered successfully.',
-        201
-      );
-    } else {
-      const mockParamedic = {
-        _id: generateValidMockId(),
-        fullName,
-        mobileNumber: finalMobile,
-        email: finalEmail,
-        role: 'paramedic',
-        badgeNumber: badgeNo,
-        isIdentityVerified: false,
-      };
-      const token = generateToken(mockParamedic);
-      return sendSuccess(
-        res,
-        { user: mockParamedic, token },
-        'Paramedic account registered (decoupled test mode).',
-        201
-      );
+      if (mongoose.connection.readyState === 1) {
+        const existing = await User.findOne({
+          $or: [
+            { mobileNumber: finalMobile },
+            { medicalRegistrationNumber: regNo },
+            ...(finalEmail ? [{ email: finalEmail }] : []),
+          ],
+        });
+        if (existing) {
+          return sendError(
+            res,
+            'An account with this mobile number, email, or registration number already exists.',
+            409
+          );
+        }
+
+        const newDoctor = await User.create({
+          fullName,
+          mobileNumber: finalMobile,
+          email: finalEmail,
+          password: passwordToStore,
+          role: 'doctor',
+          medicalRegistrationNumber: regNo,
+          stateMedicalCouncil: council,
+          specialization: mergedMeta.specialization ? mergedMeta.specialization.trim() : 'Emergency Medicine',
+          hospitalName: mergedMeta.hospitalName ? mergedMeta.hospitalName.trim() : 'City Care Hospital',
+          doctorVerificationStatus: 'pending',
+          identityVerificationStatus: 'not_started',
+          isOfficialAadhaarVerified: false,
+          identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+          isIdentityVerified: false,
+          verificationAuditTrail: [
+            {
+              action: 'submitted',
+              status: 'pending',
+              changedByName: fullName,
+              reason: `Doctor account verified via Gmail OTP with Council: ${council}`,
+              timestamp: new Date(),
+            },
+          ],
+        });
+
+        const token = generateToken(newDoctor);
+        const isDoctorPending = newDoctor.doctorVerificationStatus === 'pending';
+        return sendSuccess(
+          res,
+          {
+            user: newDoctor.toSafeObject(),
+            token,
+            isDoctorPending,
+            requiresLogin: true,
+          },
+          'Doctor account registered and verified successfully! Please log in with your email and password.',
+          201
+        );
+      } else {
+        const mockDoctor = {
+          _id: generateValidMockId(),
+          fullName,
+          mobileNumber: finalMobile,
+          email: finalEmail,
+          role: 'doctor',
+          medicalRegistrationNumber: regNo,
+          stateMedicalCouncil: council,
+          doctorVerificationStatus: 'pending',
+          identityVerificationStatus: 'not_started',
+          isOfficialAadhaarVerified: false,
+          identityVerificationDisclaimer: 'Demo verification only — not verified by UIDAI.',
+          isIdentityVerified: false,
+        };
+        const token = generateToken(mockDoctor);
+        return sendSuccess(
+          res,
+          { user: mockDoctor, token, isDoctorPending: true, requiresLogin: true },
+          'Doctor account registered and verified successfully! Please log in with your email and password.',
+          201
+        );
+      }
     }
-  }
 
-  return sendError(res, `Unsupported OTP purpose: ${purpose}`, 400);
+    if (purpose === 'register_paramedic') {
+      // 4. PARAMEDIC REGISTRATION
+      const fullName = (mergedMeta.fullName || 'Paramedic').trim();
+      const badgeNo = (mergedMeta.badgeNumber || '').trim();
+      const finalEmail = cleanIdentifier.includes('@')
+        ? cleanIdentifier
+        : mergedMeta.email
+        ? normalizeEmail(mergedMeta.email)
+        : `${cleanIdentifier.replace(/[^0-9]/g, '') || Date.now()}@lifelink.test`;
+      const finalMobile = !cleanIdentifier.includes('@')
+        ? cleanIdentifier
+        : mergedMeta.mobileNumber
+        ? normalizeMobile(mergedMeta.mobileNumber)
+        : '+91 99999 22222';
+
+      if (!badgeNo) {
+        return sendError(res, 'Badge Number is required for paramedic registration.', 400);
+      }
+
+      const passwordToStore = mergedMeta.hashedPassword || crypto.randomBytes(16).toString('hex');
+
+      if (mongoose.connection.readyState === 1) {
+        const existing = await User.findOne({
+          $or: [
+            { mobileNumber: finalMobile },
+            ...(finalEmail ? [{ email: finalEmail }] : []),
+          ],
+        });
+        if (existing) {
+          return sendError(res, 'An account with this mobile number or email already exists.', 409);
+        }
+
+        const newParamedic = await User.create({
+          fullName,
+          mobileNumber: finalMobile,
+          email: finalEmail,
+          password: passwordToStore,
+          role: 'paramedic',
+          badgeNumber: badgeNo,
+          paramedicOrganization: mergedMeta.organization || 'City 108 Emergency Service',
+          isIdentityVerified: false,
+        });
+
+        const token = generateToken(newParamedic);
+        return sendSuccess(
+          res,
+          {
+            user: newParamedic.toSafeObject(),
+            token,
+            requiresLogin: true,
+          },
+          'Paramedic account registered and verified successfully! Please log in with your email and password.',
+          201
+        );
+      } else {
+        const mockParamedic = {
+          _id: generateValidMockId(),
+          fullName,
+          mobileNumber: finalMobile,
+          email: finalEmail,
+          role: 'paramedic',
+          badgeNumber: badgeNo,
+          isIdentityVerified: false,
+        };
+        const token = generateToken(mockParamedic);
+        return sendSuccess(
+          res,
+          { user: mockParamedic, token, requiresLogin: true },
+          'Paramedic account registered and verified successfully! Please log in with your email and password.',
+          201
+        );
+      }
+    }
+
+    return sendError(res, `Unsupported OTP purpose: ${purpose}`, 400);
+  } catch (err) {
+    console.error('❌ [Auth Controller] Error during OTP verification:', err);
+    return sendError(res, err.message || 'Verification failed. Please try again.', 400);
+  }
 };
 
 /**

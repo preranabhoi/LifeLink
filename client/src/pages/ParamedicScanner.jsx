@@ -60,12 +60,7 @@ export const ParamedicScanner = () => {
   return (
     <div className="max-w-xl mx-auto space-y-4 pb-20 px-2 sm:px-0">
       <PageHeader
-        title={isDoctor ? 'Physician Emergency Scanner' : 'Paramedic Emergency Scanner'}
-        subtitle={
-          isDoctor
-            ? 'Scan patient QR for verified clinical access'
-            : 'Scan patient QR for first-responder emergency triage'
-        }
+        title="Scan Patient QR"
         backTo={isDoctor ? '/doctor-dashboard' : '/welcome'}
       />
 

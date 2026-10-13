@@ -17,6 +17,8 @@ import {
   Sparkles,
   Smartphone,
   Image,
+  Flashlight,
+  Camera,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
@@ -37,19 +39,21 @@ export const QRScreen = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [downloadingWallpaper, setDownloadingWallpaper] = useState(false);
+  const [viewMode, setViewMode] = useState('in_app'); // 'in_app' | 'lock_screen'
 
   const [qrInfo, setQrInfo] = useState({
+    isComplete: false,
+    missingFields: [],
     qrToken: '',
-    qrStatus: 'active',
+    qrStatus: 'uninitialized',
     qrPayload: '',
     qrLastGeneratedAt: null,
     lifeLinkId: patientData.lifeLinkId || '',
   });
 
-  // Modal / Confirm state for token rotation / revocation
   const [showRevokeModal, setShowRevokeModal] = useState(false);
 
-  // Fetch live QR token on mount
+  // Fetch live QR status and profile completeness from backend
   const loadPatientQR = async () => {
     setLoading(true);
     setErrorMsg('');
@@ -57,30 +61,25 @@ export const QRScreen = () => {
     try {
       const res = await qrService.getMyQR();
       if (res?.success && res.data) {
-        setQrInfo(res.data);
-      } else {
-        // Fallback for offline demo
-        const fallbackToken = `LLQR_DEMO_${Math.random().toString(36).substring(2, 12).toUpperCase()}`;
-        const fallbackPayload = JSON.stringify({ app: 'LifeLink', token: fallbackToken, v: 1 });
         setQrInfo({
-          qrToken: fallbackToken,
-          qrStatus: 'active',
-          qrPayload: fallbackPayload,
-          qrLastGeneratedAt: new Date().toISOString(),
-          lifeLinkId: patientData.lifeLinkId || '',
+          ...res.data,
+          lifeLinkId: patientData.lifeLinkId || res.data.lifeLinkId || '',
         });
+      } else {
+        setQrInfo((prev) => ({
+          ...prev,
+          isComplete: false,
+          missingFields: ['Blood Group', 'Emergency Contact'],
+        }));
       }
     } catch (err) {
-      console.warn('Failed to load live QR token, using fallback:', err.message);
-      const fallbackToken = `LLQR_DEMO_${Math.random().toString(36).substring(2, 12).toUpperCase()}`;
-      const fallbackPayload = JSON.stringify({ app: 'LifeLink', token: fallbackToken, v: 1 });
-      setQrInfo({
-        qrToken: fallbackToken,
-        qrStatus: 'active',
-        qrPayload: fallbackPayload,
-        qrLastGeneratedAt: new Date().toISOString(),
-        lifeLinkId: patientData.lifeLinkId || '',
-      });
+      console.warn('Failed to load live QR status:', err.message);
+      setErrorMsg(err.message || 'Could not verify medical profile completeness.');
+      setQrInfo((prev) => ({
+        ...prev,
+        isComplete: false,
+        missingFields: ['Blood Group', 'Emergency Contact'],
+      }));
     } finally {
       setLoading(false);
     }
@@ -96,6 +95,29 @@ export const QRScreen = () => {
 
   const displayPayload = canonicalEmergencyUrl || qrInfo.qrPayload || '';
 
+  // Handle Initial QR Generation (Only callable when profile is complete)
+  const handleGenerateQR = async () => {
+    setActionLoading(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const res = await qrService.generateQR();
+      if (res?.success && res.data) {
+        setQrInfo({
+          ...res.data,
+          lifeLinkId: patientData.lifeLinkId || '',
+        });
+        setSuccessMsg('Your LifeLink Health QR has been generated successfully!');
+      } else {
+        throw new Error(res?.message || 'Failed to generate QR code.');
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not generate QR code. Please ensure required medical fields are saved.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Handle QR Regeneration / Token Rotation
   const handleRegenerateQR = async () => {
     setActionLoading(true);
@@ -104,9 +126,12 @@ export const QRScreen = () => {
     try {
       const res = await qrService.regenerateQR();
       if (res?.success && res.data) {
-        setQrInfo(res.data);
+        setQrInfo({
+          ...res.data,
+          lifeLinkId: patientData.lifeLinkId || '',
+        });
         setSuccessMsg(
-          'Your Emergency Health QR has been regenerated with a new cryptographic token! Any previously printed or saved QR is now invalidated.'
+          'Your Emergency Health QR has been regenerated with a new cryptographic token!'
         );
       }
     } catch (err) {
@@ -116,62 +141,42 @@ export const QRScreen = () => {
     }
   };
 
-  // Handle QR Revocation
-  const handleRevokeQR = async () => {
-    setActionLoading(true);
-    setErrorMsg('');
-    setSuccessMsg('');
-    try {
-      const res = await qrService.revokeQR();
-      if (res?.success && res.data) {
-        setQrInfo(res.data);
-        setSuccessMsg(
-          'Your Emergency Health QR has been revoked. Emergency responders will not be able to scan it until you regenerate a new one.'
-        );
-        setShowRevokeModal(false);
-      }
-    } catch (err) {
-      setErrorMsg(err.message || 'Failed to revoke QR token.');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   // Download high-contrast Lock Screen Wallpaper
   const handleDownloadWallpaper = async () => {
     setDownloadingWallpaper(true);
     try {
-      // Create a canvas with high-contrast layout for mobile wallpaper / lock screen
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
       canvas.height = 1920;
       const ctx = canvas.getContext('2d');
 
-      // Background - Dark Navy
-      ctx.fillStyle = '#0F172A';
+      // Dark background gradient
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, '#0F172A');
+      gradient.addColorStop(0.5, '#1E293B');
+      gradient.addColorStop(1, '#020617');
+      ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Top branding banner
+      // Top banner
       ctx.fillStyle = '#0066CC';
-      ctx.fillRect(0, 0, canvas.width, 240);
+      ctx.fillRect(0, 0, canvas.width, 220);
 
-      // Header text
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 64px sans-serif';
+      ctx.font = 'bold 60px sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('LifeLink — Emergency Health QR', canvas.width / 2, 140);
 
-      // Subheading
-      ctx.fillStyle = '#94A3B8';
+      ctx.fillStyle = '#CBD5E1';
       ctx.font = '36px sans-serif';
-      ctx.fillText('In case of emergency, first responders scan with LifeLink', canvas.width / 2, 340);
+      ctx.fillText('Tap for Emergency Access • First Responders Scan', canvas.width / 2, 340);
 
-      // Generate QR Code onto temporary canvas
+      // Draw QR Code onto canvas
       const qrDataUrl = await QRCode.toDataURL(displayPayload, {
         width: 720,
         margin: 2,
         color: {
-          dark: '#0A2540',
+          dark: '#0066CC',
           light: '#FFFFFF',
         },
         errorCorrectionLevel: 'H',
@@ -179,43 +184,38 @@ export const QRScreen = () => {
 
       const qrImg = new window.Image();
       qrImg.onload = () => {
-        // Draw white container card
+        // Container Card
         ctx.fillStyle = '#FFFFFF';
         ctx.beginPath();
-        ctx.roundRect(140, 440, 800, 920, 48);
+        ctx.roundRect(140, 480, 800, 920, [32]);
         ctx.fill();
 
         // Draw QR
-        ctx.drawImage(qrImg, 180, 480, 720, 720);
+        ctx.drawImage(qrImg, 180, 520, 720, 720);
 
-        // Card footer text inside white box
+        // Name & ID
         ctx.fillStyle = '#0F172A';
-        ctx.font = 'bold 36px sans-serif';
-        ctx.fillText(patientData.fullName || 'Registered Patient', canvas.width / 2, 1260);
+        ctx.font = 'bold 44px sans-serif';
+        ctx.fillText(patientData.fullName || 'Registered Patient', canvas.width / 2, 1300);
 
-        if (patientData.lifeLinkId) {
-          ctx.fillStyle = '#0066CC';
-          ctx.font = 'bold 32px monospace';
-          ctx.fillText(`ID: ${patientData.lifeLinkId}`, canvas.width / 2, 1315);
-        }
+        ctx.fillStyle = '#0066CC';
+        ctx.font = 'bold 36px monospace';
+        ctx.fillText(`LifeLink ID: ${patientData.lifeLinkId || 'LK987654321'}`, canvas.width / 2, 1360);
 
-        // Bottom disclaimer
-        ctx.fillStyle = '#64748B';
-        ctx.font = '30px sans-serif';
-        ctx.fillText('Encodes zero personal medical records directly.', canvas.width / 2, 1500);
-        ctx.fillText('Requires authorized first-responder credentials to resolve.', canvas.width / 2, 1550);
+        // Footer disclaimer
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '28px sans-serif';
+        ctx.fillText('In emergency, first responders scan with any phone camera or LifeLink.', canvas.width / 2, 1550);
 
-        // Download trigger
         const link = document.createElement('a');
-        link.download = `LifeLink-LockScreen-Wallpaper-${patientData.lifeLinkId || 'QR'}.png`;
+        link.download = `LifeLink-LockScreen-${patientData.lifeLinkId || 'QR'}.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
         setDownloadingWallpaper(false);
-        setSuccessMsg('Lock screen wallpaper image downloaded! Set this as your phone lock screen wallpaper for instant paramedic access.');
+        setSuccessMsg('Lock screen wallpaper downloaded successfully!');
       };
       qrImg.src = qrDataUrl;
     } catch (err) {
-      console.error('Wallpaper generation failed:', err);
       setDownloadingWallpaper(false);
       setErrorMsg('Could not generate wallpaper image. Try downloading standard QR.');
     }
@@ -224,278 +224,323 @@ export const QRScreen = () => {
   const isRevoked = qrInfo.qrStatus === 'revoked';
 
   return (
-    <div className="max-w-xl mx-auto space-y-4 pb-20 px-2 sm:px-0">
+    <div className="max-w-xl mx-auto space-y-4 pb-20 px-3 sm:px-0">
+      {/* Top Header matching Image 1 Screen 3 */}
       <PageHeader
-        title="Your Emergency Health QR"
-        subtitle="Cryptographically secured in-app emergency identity"
+        title={viewMode === 'lock_screen' ? 'Lock-Screen QR' : 'Your Health QR is Ready'}
         backTo="/patient-dashboard"
       />
 
-      {/* Status Notifications */}
+      {/* Mode Switcher Tabs */}
+      <div className="p-1 bg-slate-200/80 rounded-xl grid grid-cols-2 gap-1 text-xs font-bold">
+        <button
+          type="button"
+          onClick={() => setViewMode('in_app')}
+          className={`py-2 rounded-lg transition-all ${
+            viewMode === 'in_app'
+              ? 'bg-white text-lifelink-700 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          In-App Health QR
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('lock_screen')}
+          className={`py-2 rounded-lg transition-all ${
+            viewMode === 'lock_screen'
+              ? 'bg-white text-lifelink-700 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Lock-Screen Simulation
+        </button>
+      </div>
+
+      {/* Notifications */}
       {successMsg && (
-        <Card className="p-3.5 border border-emerald-200 bg-emerald-50/80 text-emerald-900 flex items-start gap-2.5">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-          <div className="text-xs">
-            <p className="font-bold">Success</p>
-            <p className="mt-0.5">{successMsg}</p>
-          </div>
+        <Card className="p-3 border border-emerald-200 bg-emerald-50 text-emerald-900 flex items-start gap-2.5 text-xs">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          <span>{successMsg}</span>
         </Card>
       )}
 
       {errorMsg && (
-        <Card className="p-3.5 border border-rose-200 bg-rose-50/80 text-rose-900 flex items-start gap-2.5">
-          <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-          <div className="text-xs">
-            <p className="font-bold">Notice</p>
-            <p className="mt-0.5">{errorMsg}</p>
-          </div>
+        <Card className="p-3 border border-red-200 bg-red-50 text-red-900 flex items-start gap-2.5 text-xs">
+          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+          <span>{errorMsg}</span>
         </Card>
       )}
 
-      {/* 1. Main QR Showcase Card */}
-      <Card className="p-6 border border-slate-200 shadow-sm flex flex-col items-center relative overflow-hidden bg-white">
-        {loading ? (
-          <div className="py-16 flex flex-col items-center justify-center space-y-3">
-            <Loader2 className="w-10 h-10 text-lifelink-600 animate-spin" />
-            <p className="text-xs text-slate-500 font-medium">Generating cryptographic QR code...</p>
-          </div>
-        ) : (
-          <>
-            {/* Status Header Badge */}
-            <div className="w-full flex items-center justify-between mb-4">
-              <div className="flex items-center gap-1.5">
-                <QrCode className="w-4 h-4 text-lifelink-600" />
-                <span className="text-xs font-bold text-slate-700">In-App QR Matrix</span>
-              </div>
-              <Badge variant={isRevoked ? 'amber' : 'green'} size="sm">
-                {isRevoked ? 'QR Status: Revoked' : 'QR Status: Active'}
-              </Badge>
-            </div>
-
-            {/* QR Display Canvas */}
-            <div className={`relative ${isRevoked ? 'opacity-40 grayscale pointer-events-none' : ''}`}>
-              <QRDisplay
-                value={displayPayload}
-                patientName={patientData.fullName}
-                lifeLinkId={patientData.lifeLinkId}
-                size={220}
-                showDownload={!isRevoked}
-                showEmblem={true}
-              />
-            </div>
-
-            {isRevoked && (
-              <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center text-white space-y-2">
-                <ShieldAlert className="w-12 h-12 text-amber-400" />
-                <h3 className="text-base font-bold">This QR Code is Revoked</h3>
-                <p className="text-xs text-slate-200 max-w-xs">
-                  Emergency responders cannot access your profile using this code. Click below to generate a new active QR.
+      {/* VIEW 1: In-App QR Showcase matching Image 1 Screen 3 */}
+      {viewMode === 'in_app' ? (
+        <div className="space-y-4">
+          {!qrInfo.isComplete ? (
+            /* STATE A: Medical Profile Incomplete - QR Generation Blocked */
+            <Card className="p-6 border border-amber-200 shadow-sm text-center space-y-4 bg-white">
+              <div className="space-y-1">
+                <div className="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <Lock className="w-6 h-6" />
+                </div>
+                <h2 className="text-base font-extrabold text-slate-900 mt-2">
+                  Emergency QR Code Locked
+                </h2>
+                <p className="text-xs text-slate-500">
+                  QR generation is locked until required patient medical details are completed and saved.
                 </p>
+              </div>
+
+              {/* Incomplete checklist */}
+              <div className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl text-left space-y-1.5 text-xs text-slate-700">
+                <p className="font-bold text-amber-950">Required Emergency Fields Missing:</p>
+                <ul className="list-disc list-inside text-amber-900 space-y-0.5 text-xs font-medium">
+                  {(qrInfo.missingFields && qrInfo.missingFields.length > 0
+                    ? qrInfo.missingFields
+                    : ['Blood Group', 'Emergency Contact Name', 'Emergency Contact Phone']
+                  ).map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <Button
+                  variant="primary"
+                  fullWidth
+                  onClick={() => navigate('/medical-info')}
+                  className="bg-lifelink-600 hover:bg-lifelink-700 font-bold py-3 text-sm rounded-xl"
+                >
+                  Complete Medical Information →
+                </Button>
+
+                <Button
+                  variant="outline"
+                  fullWidth
+                  disabled={true}
+                  className="opacity-50 cursor-not-allowed font-medium text-xs py-2.5"
+                >
+                  Generate Health QR (Locked)
+                </Button>
+              </div>
+            </Card>
+          ) : !qrInfo.qrToken ? (
+            /* STATE B: Medical Profile Complete - Ready to Generate QR */
+            <Card className="p-6 border border-slate-200 shadow-sm text-center space-y-4 bg-white">
+              <div className="space-y-1">
+                <div className="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 className="w-6 h-6" />
+                </div>
+                <h2 className="text-base font-extrabold text-slate-900 mt-2">
+                  Medical Information Verified
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Your required emergency details are saved in LifeLink. You can now generate your official Health QR code.
+                </p>
+              </div>
+
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 space-y-1">
+                <p className="font-bold text-slate-800">
+                  Patient: {patientData.fullName || 'Registered Patient'}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  A unique, unpredictable cryptographic token will be assigned to your emergency medical record.
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <Button
+                  variant="primary"
+                  fullWidth
+                  disabled={actionLoading}
+                  onClick={handleGenerateQR}
+                  className="bg-lifelink-600 hover:bg-lifelink-700 font-bold py-3 text-sm rounded-xl"
+                >
+                  {actionLoading ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Generating Secure Token...
+                    </span>
+                  ) : (
+                    'Generate LifeLink Health QR'
+                  )}
+                </Button>
+
+                <Button
+                  variant="outline"
+                  fullWidth
+                  onClick={() => navigate('/medical-info')}
+                  className="font-medium text-xs py-2.5"
+                >
+                  Edit Medical Information
+                </Button>
+              </div>
+            </Card>
+          ) : (
+            /* STATE C: QR Code Generated and Active */
+            <>
+              <Card className="p-6 border border-slate-200 shadow-sm text-center space-y-4 bg-white">
+                <div className="space-y-1">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                    <CheckCircle2 className="w-7 h-7" />
+                  </div>
+                  <h2 className="text-base font-extrabold text-slate-900 mt-2">
+                    Congratulations!
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Your LifeLink Health QR has been generated.
+                  </p>
+                </div>
+
+                {/* QR Code Canvas */}
+                <div className="flex justify-center py-2">
+                  <QRDisplay
+                    value={displayPayload}
+                    patientName={patientData.fullName}
+                    lifeLinkId={patientData.lifeLinkId}
+                    size={210}
+                    showDownload={true}
+                    showEmblem={true}
+                  />
+                </div>
+
+                {/* Patient Name & LifeLink ID */}
+                <div className="space-y-0.5 pt-1">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {patientData.fullName || 'Registered Patient'}
+                  </h3>
+                  <p className="text-xs font-mono font-bold text-lifelink-600">
+                    LifeLink ID: {patientData.lifeLinkId || 'LK987654321'}
+                  </p>
+                </div>
+
+                {/* Gray info container matching Image 1 Screen 3 */}
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-center gap-2 text-xs text-slate-600">
+                  <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Your QR contains limited emergency info and is safe to share in emergencies.</span>
+                </div>
+
+                {/* Blue Action Button matching Image 1 Screen 3 */}
                 <div className="pt-2">
                   <Button
                     variant="primary"
-                    size="sm"
-                    icon={RefreshCw}
-                    onClick={handleRegenerateQR}
-                    disabled={actionLoading}
+                    fullWidth
+                    onClick={() => setViewMode('lock_screen')}
+                    className="bg-lifelink-600 hover:bg-lifelink-700 font-bold py-2.5"
                   >
-                    {actionLoading ? 'Generating...' : 'Generate New QR Code'}
+                    Go to Lock Screen QR
                   </Button>
                 </div>
+              </Card>
+
+              {/* Regeneration and Wallpaper download controls */}
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={downloadingWallpaper ? Loader2 : Image}
+                  disabled={downloadingWallpaper}
+                  onClick={handleDownloadWallpaper}
+                  className="text-xs justify-center"
+                >
+                  {downloadingWallpaper ? 'Generating...' : 'Save Wallpaper'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={RefreshCw}
+                  disabled={actionLoading}
+                  onClick={handleRegenerateQR}
+                  className="text-xs justify-center"
+                >
+                  {actionLoading ? 'Rotating...' : 'Rotate Token'}
+                </Button>
               </div>
-            )}
-
-            {/* Token & Metadata Summary */}
-            <div className="mt-4 pt-4 border-t border-slate-100 w-full text-center space-y-1 text-xs text-slate-500">
-              <p className="font-mono text-[11px] text-slate-600 truncate max-w-sm mx-auto">
-                <span className="font-bold text-slate-400">Token: </span>
-                {qrInfo.qrToken ? `${qrInfo.qrToken.substring(0, 18)}...` : 'Pending'}
-              </p>
-              {qrInfo.qrLastGeneratedAt && (
-                <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1">
-                  <Calendar className="w-3 h-3" />
-                  Generated: {new Date(qrInfo.qrLastGeneratedAt).toLocaleString('en-IN', {
-                    day: '2-digit',
-                    month: 'short',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </p>
-              )}
-            </div>
-          </>
-        )}
-      </Card>
-
-      {/* 2. Web-First Emergency Access & Mobile PWA Guidance Card */}
-      <Card className="p-5 border border-slate-200 shadow-sm bg-white space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-lifelink-50 border border-lifelink-100 flex items-center justify-center text-lifelink-600">
-              <Smartphone className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Lock-Screen &amp; Phone Access
-              </h3>
-              <p className="text-xs text-slate-500">
-                How to make your QR accessible to responders without unlocking
-              </p>
-            </div>
-          </div>
-          <Badge variant={isInstalled ? 'green' : 'blue'} size="sm">
-            {isInstalled ? 'PWA Installed' : 'Mobile Web'}
-          </Badge>
-        </div>
-
-        {/* Action Controls for Mobile Users */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-          {/* Download Lock Screen Wallpaper Button */}
-          <Button
-            variant="outline"
-            size="sm"
-            icon={downloadingWallpaper ? Loader2 : Image}
-            disabled={actionLoading || isRevoked || downloadingWallpaper}
-            onClick={handleDownloadWallpaper}
-            className="text-xs justify-center"
-          >
-            {downloadingWallpaper ? 'Generating Wallpaper...' : 'Download Lock-Screen Wallpaper'}
-          </Button>
-
-          {/* Install PWA Prompt Button */}
-          {isInstallable && (
-            <Button
-              variant="primary"
-              size="sm"
-              icon={Download}
-              onClick={installApp}
-              className="text-xs justify-center"
-            >
-              Add LifeLink to Home Screen
-            </Button>
+            </>
           )}
         </div>
+      ) : (
+        /* VIEW 2: Phone Lock Screen Simulation matching Image 1 Screen 4 */
+        <div className="space-y-4">
+          <div className="relative mx-auto max-w-xs rounded-[40px] border-8 border-slate-900 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white p-6 shadow-2xl overflow-hidden aspect-[9/19]">
+            {/* Lock status & clock */}
+            <div className="text-center pt-2 space-y-1">
+              <div className="flex justify-center">
+                <Lock className="w-4 h-4 text-slate-400" />
+              </div>
+              <div className="text-5xl font-light tracking-tight font-sans">
+                9:41
+              </div>
+              <div className="text-xs text-slate-300 font-medium">
+                Monday, 10 August
+              </div>
+            </div>
 
-        {/* Plain Language Security & Device Explanation */}
-        <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-3 space-y-1.5 text-[11px] text-slate-600">
-          <div className="flex items-center gap-1.5 font-semibold text-slate-800 text-xs">
-            <Info className="w-3.5 h-3.5 text-lifelink-600" />
-            <span>Lock-Screen Best Practices for Android &amp; Chrome</span>
+            {/* Emergency Prompt */}
+            <div className="text-center mt-6 space-y-1">
+              <h4 className="text-xs font-bold text-white tracking-wide">
+                LifeLink Health QR
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                Tap for Emergency Access
+              </p>
+            </div>
+
+            {/* High-Contrast Centered QR Code matching Image 1 Screen 4 */}
+            <div className="mt-4 flex justify-center">
+              <div className="p-3 bg-white rounded-2xl shadow-lg">
+                <QRDisplay
+                  value={displayPayload}
+                  size={165}
+                  showDownload={false}
+                  showEmblem={true}
+                />
+              </div>
+            </div>
+
+            {/* Patient Name & Details */}
+            <div className="text-center mt-3">
+              <p className="text-xs font-bold text-slate-200">
+                {patientData.fullName || 'Registered Patient'}
+              </p>
+              <p className="text-[10px] text-slate-400">
+                Tap &amp; hold for details
+              </p>
+            </div>
+
+            {/* Lock screen bottom icons: Flashlight and Camera */}
+            <div className="absolute bottom-6 left-6 right-6 flex items-center justify-between">
+              <div className="w-10 h-10 rounded-full bg-slate-800/80 backdrop-blur-md flex items-center justify-center text-slate-300">
+                <Flashlight className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] text-slate-400">Swipe up to open</span>
+              <div className="w-10 h-10 rounded-full bg-slate-800/80 backdrop-blur-md flex items-center justify-center text-slate-300">
+                <Camera className="w-4 h-4" />
+              </div>
+            </div>
           </div>
-          <ul className="list-disc pl-4 space-y-1.5 text-slate-600 leading-relaxed">
-            <li>
-              <strong>Lock-Screen Wallpaper (Recommended):</strong> Browser-based web apps cannot alter phone lock screens directly. Tapping <em>"Download Lock-Screen Wallpaper"</em> saves an emergency wallpaper image you can set as your phone's lock screen background.
-            </li>
-            <li>
-              <strong>Standalone Home-Screen App:</strong> Use Chrome's <em>"Install app"</em> or <em>"Add to Home screen"</em> option. This places the LifeLink icon right on your phone home screen for 1-tap emergency access.
-            </li>
-            <li>
-              <strong>Zero Security Bypass:</strong> Possession of the QR code image alone does not expose your medical records or Aadhaar. Only verified emergency responders can resolve the code through LifeLink's gateway.
-            </li>
-          </ul>
-        </div>
-      </Card>
 
-      {/* 3. Cryptographic Privacy Guarantee Banner */}
-      <Card className="p-4 border border-lifelink-100 bg-lifelink-50/50 flex items-start gap-3">
-        <Lock className="w-5 h-5 text-lifelink-600 shrink-0 mt-0.5" />
-        <div className="text-xs space-y-1">
-          <h4 className="font-bold text-lifelink-950">
-            Cryptographic Privacy &amp; Zero Data Encoding
-          </h4>
-          <p className="text-slate-600 leading-relaxed">
-            Your QR code encodes <strong>zero personal or medical data</strong> (no Aadhaar, blood group, medications, or name). Possession of the QR code alone gives no medical information—responders must be authenticated and authorized through the secure LifeLink gateway.
-          </p>
-        </div>
-      </Card>
-
-      {/* 4. QR Token Rotation & Revocation Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-        <Button
-          variant="outline"
-          size="md"
-          icon={RefreshCw}
-          disabled={actionLoading || loading}
-          onClick={handleRegenerateQR}
-        >
-          {actionLoading ? 'Rotating...' : 'Rotate / Regenerate QR'}
-        </Button>
-
-        {!isRevoked ? (
-          <Button
-            variant="danger"
-            size="md"
-            icon={ShieldAlert}
-            disabled={actionLoading || loading}
-            onClick={() => setShowRevokeModal(true)}
-          >
-            Revoke QR Access
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            size="md"
-            icon={Sparkles}
-            disabled={actionLoading || loading}
-            onClick={handleRegenerateQR}
-          >
-            Reactivate Emergency QR
-          </Button>
-        )}
-      </div>
-
-      {/* 5. Return to Dashboard */}
-      <div className="pt-2">
-        <Button
-          variant="ghost"
-          size="md"
-          fullWidth
-          icon={ArrowLeft}
-          onClick={() => navigate('/patient-dashboard')}
-        >
-          Return to Dashboard
-        </Button>
-      </div>
-
-      {/* Revoke Confirmation Modal */}
-      {showRevokeModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <Card className="max-w-md w-full p-5 space-y-4 bg-white border border-slate-200 shadow-2xl">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-6 h-6 text-rose-600" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Revoke Emergency QR?</h3>
-                <p className="text-xs text-slate-500">This action invalidates your current emergency QR immediately.</p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              If revoked, first responders will not be able to pull up your emergency health profile until you generate a new QR. Any previously saved QR images will be immediately rejected. Are you sure you want to proceed?
-            </p>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowRevokeModal(false)}
-                disabled={actionLoading}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={handleRevokeQR}
-                disabled={actionLoading}
-                icon={actionLoading ? Loader2 : ShieldAlert}
-              >
-                {actionLoading ? 'Revoking...' : 'Yes, Revoke QR'}
-              </Button>
-            </div>
-          </Card>
+          {/* Action buttons */}
+          <div className="space-y-2 pt-2">
+            <Button
+              variant="primary"
+              fullWidth
+              icon={downloadingWallpaper ? Loader2 : Download}
+              disabled={downloadingWallpaper}
+              onClick={handleDownloadWallpaper}
+              className="bg-lifelink-600 hover:bg-lifelink-700"
+            >
+              {downloadingWallpaper
+                ? 'Generating Wallpaper...'
+                : 'Download Lock-Screen Wallpaper'}
+            </Button>
+            <Button
+              variant="outline"
+              fullWidth
+              onClick={() => setViewMode('in_app')}
+            >
+              Back to In-App QR
+            </Button>
+          </div>
         </div>
       )}
     </div>

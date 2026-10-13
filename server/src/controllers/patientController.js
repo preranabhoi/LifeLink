@@ -8,6 +8,29 @@ import { config } from '../config/env.js';
 export const decoupledProfiles = new Map();
 
 /**
+ * Validates medical profile completeness for emergency readiness
+ */
+export const checkProfileCompleteness = (profile, user) => {
+  const hasUser = Boolean(user && user.fullName && user.fullName.trim().length >= 2);
+  const hasBlood = Boolean(profile && profile.bloodGroup && profile.bloodGroup !== 'Unknown');
+  const hasContactName = Boolean(
+    profile?.emergencyContact?.name && profile.emergencyContact.name.trim().length >= 2
+  );
+  const hasContactPhone = Boolean(
+    profile?.emergencyContact?.phone && profile.emergencyContact.phone.trim().length >= 7
+  );
+
+  const isComplete = hasUser && hasBlood && hasContactName && hasContactPhone;
+  const missingFields = [];
+  if (!hasUser) missingFields.push('Full Name');
+  if (!hasBlood) missingFields.push('Blood Group');
+  if (!hasContactName) missingFields.push('Emergency Contact Name');
+  if (!hasContactPhone) missingFields.push('Emergency Contact Phone');
+
+  return { isComplete, missingFields };
+};
+
+/**
  * @desc    Get logged in patient's profile and medical data
  * @route   GET /api/patient/profile
  * @access  Private (Patient only)
@@ -50,6 +73,8 @@ export const getPatientProfile = async (req, res) => {
             },
             labReports: [],
           },
+          isProfileComplete: false,
+          missingFields: ['Blood Group', 'Emergency Contact Name', 'Emergency Contact Phone'],
         },
         'Patient profile retrieved successfully (decoupled mode).'
       );
@@ -77,14 +102,19 @@ export const getPatientProfile = async (req, res) => {
           relationship: 'Emergency Contact',
           phone: user.mobileNumber || '',
         },
+        qrToken: undefined,
       });
     }
+
+    const completeness = checkProfileCompleteness(profile, user);
 
     return sendSuccess(
       res,
       {
         user: user.toSafeObject(),
         medicalProfile: profile,
+        isProfileComplete: completeness.isComplete,
+        missingFields: completeness.missingFields,
       },
       'Patient profile retrieved successfully.'
     );
@@ -206,11 +236,15 @@ export const updatePatientMedicalProfile = async (req, res) => {
 
     await profile.save();
 
+    const completeness = checkProfileCompleteness(profile, user);
+
     return sendSuccess(
       res,
       {
         user: user.toSafeObject(),
         medicalProfile: profile,
+        isProfileComplete: completeness.isComplete,
+        missingFields: completeness.missingFields,
       },
       'Medical profile saved and persisted successfully.'
     );

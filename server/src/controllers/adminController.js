@@ -144,10 +144,12 @@ export const verifyDoctorStatus = async (req, res) => {
       return sendError(res, 'Doctor account not found.', 404);
     }
 
+    const validAdminObjectId = mongoose.Types.ObjectId.isValid(adminId) ? adminId : null;
+
     doctor.doctorVerificationStatus = status;
     doctor.verificationRejectionReason = status === 'rejected' ? (reason || 'Credentials could not be verified with State Medical Council.') : '';
     doctor.verifiedAt = new Date();
-    doctor.verifiedBy = adminId;
+    doctor.verifiedBy = validAdminObjectId;
 
     // Append to doctor's verification audit trail (Requirement 7)
     if (!doctor.verificationAuditTrail) {
@@ -156,7 +158,7 @@ export const verifyDoctorStatus = async (req, res) => {
     doctor.verificationAuditTrail.push({
       action: status,
       status,
-      changedBy: adminId,
+      changedBy: validAdminObjectId,
       changedByName: adminName,
       reason: reason || `Doctor verification status updated to ${status}.`,
       timestamp: new Date(),
@@ -183,7 +185,7 @@ export const verifyDoctorStatus = async (req, res) => {
       `Doctor account status has been updated to "${status}".`
     );
   } catch (err) {
-    throw err;
+    return sendError(res, err.message || 'Failed to update doctor verification status.', 500);
   }
 };
 

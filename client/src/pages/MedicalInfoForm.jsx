@@ -185,9 +185,27 @@ export const MedicalInfoForm = () => {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    setIsSaving(true);
     setErrorMsg('');
     setSavedSuccess(false);
+
+    if (!fullName || fullName.trim().length < 2) {
+      setErrorMsg('Full Name is required (at least 2 characters).');
+      return;
+    }
+    if (!bloodGroup || bloodGroup === 'Unknown') {
+      setErrorMsg('Please select a valid Blood Group for emergency transfusions.');
+      return;
+    }
+    if (!emergencyContact?.name || emergencyContact.name.trim().length < 2) {
+      setErrorMsg('Emergency Contact Name is required.');
+      return;
+    }
+    if (!emergencyContact?.phone || emergencyContact.phone.trim().length < 7) {
+      setErrorMsg('A valid Emergency Contact Phone number is required.');
+      return;
+    }
+
+    setIsSaving(true);
 
     const shortBlood = bloodGroup && bloodGroup !== 'Unknown' ? bloodGroup.split(' ')[0] : 'Unknown';
     const medHistoryArray = medicalHistory
@@ -204,7 +222,7 @@ export const MedicalInfoForm = () => {
       .filter(Boolean);
 
     const payload = {
-      fullName,
+      fullName: fullName.trim(),
       dateOfBirth,
       gender,
       bloodGroup,
@@ -228,18 +246,9 @@ export const MedicalInfoForm = () => {
 
       setIsSaving(false);
       setSavedSuccess(true);
-      setTimeout(() => {
-        setSavedSuccess(false);
-        navigate('/patient-dashboard');
-      }, 1200);
     } catch (err) {
       setIsSaving(false);
-      // Even if offline, save locally so demo is uninterrupted
-      updateMedicalProfile(payload);
-      setErrorMsg(
-        err.message ||
-          'Could not reach server. Profile was updated in local offline mode.'
-      );
+      setErrorMsg(err.message || 'Failed to save medical profile to database.');
     }
   };
 
@@ -264,9 +273,20 @@ export const MedicalInfoForm = () => {
 
       {/* Success Notification Banner */}
       {savedSuccess && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3 text-emerald-800 text-sm font-semibold animate-in fade-in">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <span>Medical Profile saved & persisted to database successfully!</span>
+        <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-emerald-800 text-sm font-semibold animate-in fade-in">
+          <div className="flex items-center gap-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>Medical Profile saved &amp; persisted to database successfully!</span>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            onClick={() => navigate('/qr-code')}
+            className="bg-emerald-600 hover:bg-emerald-700 text-xs text-white shrink-0"
+          >
+            Go to Health QR Code →
+          </Button>
         </div>
       )}
 
@@ -568,7 +588,7 @@ export const MedicalInfoForm = () => {
         </Card>
 
         {/* Action Buttons */}
-        <div className="pt-2 flex items-center gap-3">
+        <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
           <Button
             type="submit"
             variant="primary"
@@ -584,9 +604,10 @@ export const MedicalInfoForm = () => {
             type="button"
             variant="outline"
             size="lg"
-            onClick={() => navigate('/patient-dashboard')}
+            onClick={() => navigate('/qr-code')}
+            className="w-full sm:w-auto shrink-0"
           >
-            Cancel
+            View Health QR
           </Button>
         </div>
       </form>

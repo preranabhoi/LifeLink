@@ -17,6 +17,7 @@ router.use(protect);
  * Patient QR Management
  */
 router.get('/my-qr', requireRole('patient', 'admin'), getMyQR);
+router.post('/generate', requireRole('patient', 'admin'), regenerateQR);
 router.post('/regenerate', requireRole('patient', 'admin'), regenerateQR);
 router.post('/revoke', requireRole('patient', 'admin'), revokeQR);
 

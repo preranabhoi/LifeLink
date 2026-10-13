@@ -277,18 +277,12 @@ export const generateSecureQRToken = () => {
   return `LLQR_${randomHex}`;
 };
 
-// Pre-save hook: compute bloodGroupShort and ensure qrToken exists
+// Pre-save hook: compute bloodGroupShort
 emergencyProfileSchema.pre('save', function (next) {
   if (this.bloodGroup && this.bloodGroup !== 'Unknown') {
     this.bloodGroupShort = this.bloodGroup.split(' ')[0];
   } else {
     this.bloodGroupShort = 'Unknown';
-  }
-
-  if (!this.qrToken) {
-    this.qrToken = generateSecureQRToken();
-    this.qrStatus = 'active';
-    this.qrLastGeneratedAt = new Date();
   }
 
   next();

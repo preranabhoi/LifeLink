@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { EmergencyProfile, generateSecureQRToken } from '../models/EmergencyProfile.js';
 import { User } from '../models/User.js';
 import { AuditLog, recordAuditLog } from '../models/AuditLog.js';
+import { checkProfileCompleteness } from './patientController.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { config } from '../config/env.js';
 
@@ -35,6 +36,7 @@ export const getMyQR = async (req, res) => {
     return sendSuccess(
       res,
       {
+        isComplete: true,
         qrToken: mockToken,
         qrStatus: 'active',
         qrPayload: formatQRPayload(mockToken),
@@ -46,25 +48,43 @@ export const getMyQR = async (req, res) => {
 
   try {
     let profile = await EmergencyProfile.findOne({ userId });
+    const user = await User.findById(userId);
 
-    if (!profile) {
-      profile = await EmergencyProfile.create({
-        userId,
-        qrToken: generateSecureQRToken(),
-        qrStatus: 'active',
-        qrLastGeneratedAt: new Date(),
-      });
-    } else if (!profile.qrToken || profile.qrStatus === 'revoked') {
-      profile.qrToken = generateSecureQRToken();
-      profile.qrStatus = 'active';
-      profile.qrLastGeneratedAt = new Date();
-      profile.qrRevokedAt = null;
-      await profile.save();
+    const completeness = checkProfileCompleteness(profile, user);
+
+    // Requirement 5: QR generation must be blocked until information is saved
+    if (!completeness.isComplete) {
+      return sendSuccess(
+        res,
+        {
+          isComplete: false,
+          missingFields: completeness.missingFields,
+          qrToken: null,
+          qrStatus: profile?.qrStatus || 'incomplete',
+          message: `Medical profile is incomplete. Required emergency fields (${completeness.missingFields.join(', ')}) must be completed before QR code generation.`,
+        },
+        'Medical profile is incomplete. QR generation blocked.'
+      );
+    }
+
+    // Profile is complete! If no token has been generated yet, return ready state without a token
+    if (!profile || !profile.qrToken || profile.qrStatus === 'revoked') {
+      return sendSuccess(
+        res,
+        {
+          isComplete: true,
+          qrToken: null,
+          qrStatus: profile?.qrStatus === 'revoked' ? 'revoked' : 'ready',
+          message: 'Medical profile is complete. Click Generate QR to create your Health QR code.',
+        },
+        'Medical profile is complete. Ready to generate QR.'
+      );
     }
 
     return sendSuccess(
       res,
       {
+        isComplete: true,
         qrToken: profile.qrToken,
         qrStatus: profile.qrStatus,
         qrPayload: formatQRPayload(profile.qrToken),
@@ -78,8 +98,8 @@ export const getMyQR = async (req, res) => {
 };
 
 /**
- * @desc    Regenerate patient's QR code (Invalidates the old QR token immediately)
- * @route   POST /api/qr/regenerate
+ * @desc    Generate or regenerate patient's QR code (Blocked until required info is saved)
+ * @route   POST /api/qr/generate or /api/qr/regenerate
  * @access  Private (Patient only)
  */
 export const regenerateQR = async (req, res) => {
@@ -90,18 +110,32 @@ export const regenerateQR = async (req, res) => {
     return sendSuccess(
       res,
       {
+        isComplete: true,
         qrToken: newQrToken,
         qrStatus: 'active',
         qrPayload: formatQRPayload(newQrToken),
         lastGeneratedAt: new Date().toISOString(),
       },
-      'New emergency QR generated. Previous QR has been invalidated.',
+      'New emergency QR generated (decoupled mode).',
       201
     );
   }
 
   try {
     let profile = await EmergencyProfile.findOne({ userId });
+    const user = await User.findById(userId);
+
+    const completeness = checkProfileCompleteness(profile, user);
+
+    // Requirement 5: Block QR generation until required information is saved
+    if (!completeness.isComplete) {
+      return sendError(
+        res,
+        `Cannot generate emergency QR code. Required emergency medical fields (${completeness.missingFields.join(', ')}) must be completed and saved first.`,
+        400,
+        { missingFields: completeness.missingFields }
+      );
+    }
 
     if (!profile) {
       profile = new EmergencyProfile({ userId });
@@ -116,6 +150,7 @@ export const regenerateQR = async (req, res) => {
     return sendSuccess(
       res,
       {
+        isComplete: true,
         qrToken: profile.qrToken,
         qrStatus: profile.qrStatus,
         qrPayload: formatQRPayload(profile.qrToken),
@@ -374,6 +409,10 @@ export const resolveQR = async (req, res) => {
       };
     }
 
+    const calculatedAge = patientUser.dateOfBirth
+      ? Math.max(0, Math.floor((Date.now() - new Date(patientUser.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)))
+      : undefined;
+
     return sendSuccess(
       res,
       {
@@ -382,7 +421,9 @@ export const resolveQR = async (req, res) => {
           lifeLinkId: patientUser.lifeLinkId,
           dateOfBirth: patientUser.dateOfBirth,
           gender: patientUser.gender,
+          age: calculatedAge,
           isIdentityVerified: Boolean(patientUser.isIdentityVerified),
+          ...safeMedicalProfile,
         },
         accessLevel,
         accessType,

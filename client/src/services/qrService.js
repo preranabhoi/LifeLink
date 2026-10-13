@@ -13,6 +13,13 @@ export const qrService = {
   },
 
   /**
+   * Generate an initial cryptographically random QR token
+   */
+  generateQR: async () => {
+    return await api.post('/qr/generate', {});
+  },
+
+  /**
    * Rotate and generate a fresh cryptographically random QR token
    */
   regenerateQR: async () => {

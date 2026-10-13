@@ -24,23 +24,25 @@ export const PageHeader = ({
   };
 
   return (
-    <div className={`flex items-center justify-between pb-3 border-b border-slate-100 mb-4 ${className}`}>
+    <div
+      className={`bg-lifelink-600 text-white px-4 py-3.5 -mx-3 sm:mx-0 sm:rounded-2xl shadow-sm flex items-center justify-between mb-4 ${className}`}
+    >
       <div className="flex items-center gap-3">
         {showBack && (
           <button
             onClick={handleBack}
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-700 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-white hover:bg-white/20 transition-colors shrink-0"
             title="Go back"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
         )}
         <div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-snug">
+          <h1 className="text-base sm:text-lg font-bold tracking-tight text-white leading-snug">
             {title}
           </h1>
           {subtitle && (
-            <p className="text-xs text-slate-500 font-medium">{subtitle}</p>
+            <p className="text-[11px] text-sky-100 font-medium">{subtitle}</p>
           )}
         </div>
       </div>

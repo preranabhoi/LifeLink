@@ -43,7 +43,7 @@ export const BottomNav = () => {
           }
           className={({ isActive }) =>
             `flex flex-col items-center gap-1 text-[11px] font-semibold transition-colors ${
-              isActive ? 'text-teal-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+              isActive ? 'text-lifelink-600 font-bold' : 'text-slate-500 hover:text-slate-800'
             }`
           }
         >
@@ -57,10 +57,10 @@ export const BottomNav = () => {
             to="/scan"
             className="flex flex-col items-center -mt-5 group"
           >
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sky-600 via-teal-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-teal-600/30 group-hover:scale-105 transition-transform">
+            <div className="w-12 h-12 rounded-2xl bg-lifelink-600 text-white flex items-center justify-center shadow-lg shadow-lifelink-600/30 group-hover:scale-105 transition-transform">
               <ScanLine className="w-6 h-6" />
             </div>
-            <span className="text-[11px] font-bold text-teal-800 mt-1">
+            <span className="text-[11px] font-bold text-lifelink-700 mt-1">
               Scan QR
             </span>
           </NavLink>
@@ -69,54 +69,55 @@ export const BottomNav = () => {
             to="/qr-code"
             className="flex flex-col items-center -mt-5 group"
           >
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-sky-600 via-teal-600 to-emerald-500 text-white flex items-center justify-center shadow-lg shadow-teal-600/30 group-hover:scale-105 transition-transform">
+            <div className="w-12 h-12 rounded-2xl bg-lifelink-600 text-white flex items-center justify-center shadow-lg shadow-lifelink-600/30 group-hover:scale-105 transition-transform">
               <QrCode className="w-6 h-6" />
             </div>
-            <span className="text-[11px] font-bold text-teal-800 mt-1">
+            <span className="text-[11px] font-bold text-lifelink-700 mt-1">
               My QR
             </span>
           </NavLink>
         )}
 
-        {/* Tab 3: Medical Info (Patient) or Recent Authorized Access / Audit Trail (Doctor/Paramedic) */}
+        {/* Tab 3: History (Doctor/Paramedic) or Medical Info (Patient) */}
         {isDoctor || isParamedic ? (
           <NavLink
             to="/audit-trail"
             className={({ isActive }) =>
               `flex flex-col items-center gap-1 text-[11px] font-semibold transition-colors ${
-                isActive ? 'text-teal-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+                isActive ? 'text-lifelink-600 font-bold' : 'text-slate-500 hover:text-slate-800'
               }`
             }
           >
             <History className="w-5 h-5" />
-            <span>Recent Access</span>
+            <span>History</span>
           </NavLink>
         ) : (
-          <NavLink
-            to="/medical-info"
-            className={({ isActive }) =>
-              `flex flex-col items-center gap-1 text-[11px] font-semibold transition-colors ${
-                isActive ? 'text-teal-600 font-bold' : 'text-slate-500 hover:text-slate-800'
-              }`
-            }
-          >
-            <FileText className="w-5 h-5" />
-            <span>Medical Info</span>
-          </NavLink>
-        )}
+          <>
+            <NavLink
+              to="/medical-info"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[11px] font-semibold transition-colors ${
+                  isActive ? 'text-lifelink-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+                }`
+              }
+            >
+              <FileText className="w-5 h-5" />
+              <span>Medical Info</span>
+            </NavLink>
 
-        {/* Tab 4: Profile */}
-        <NavLink
-          to="/profile"
-          className={({ isActive }) =>
-            `flex flex-col items-center gap-1 text-[11px] font-semibold transition-colors ${
-              isActive ? 'text-teal-600 font-bold' : 'text-slate-500 hover:text-slate-800'
-            }`
-          }
-        >
-          <User className="w-5 h-5" />
-          <span>Profile</span>
-        </NavLink>
+            <NavLink
+              to="/profile"
+              className={({ isActive }) =>
+                `flex flex-col items-center gap-1 text-[11px] font-semibold transition-colors ${
+                  isActive ? 'text-lifelink-600 font-bold' : 'text-slate-500 hover:text-slate-800'
+                }`
+              }
+            >
+              <User className="w-5 h-5" />
+              <span>Profile</span>
+            </NavLink>
+          </>
+        )}
       </div>
     </nav>
   );
