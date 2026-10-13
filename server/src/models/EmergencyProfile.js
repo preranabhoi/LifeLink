@@ -1,59 +1,58 @@
-import mongoose from 'mongoose';
-import crypto from 'crypto';
 
-/**
- * Lab Report Schema (Structured Metadata Placeholder)
- */
+import mongoose from 'mongoose';
+import crypto from 'node:crypto';
+
 const labReportSchema = new mongoose.Schema(
   {
     name: {
       type: String,
-      required: [true, 'Report name is required'],
+      required: true,
       trim: true,
-      maxlength: [120, 'Report name cannot exceed 120 characters'],
+      maxlength: 120,
     },
     date: {
       type: String,
       trim: true,
-      default: () => new Date().toISOString().split('T')[0],
+      default: () => new Date().toISOString().slice(0, 10),
     },
     hospital: {
       type: String,
       trim: true,
-      default: 'Verified Diagnostic Lab',
+      default: '',
+      maxlength: 120,
     },
     status: {
       type: String,
       enum: ['Normal', 'Abnormal', 'Pending Review', 'Critical'],
-      default: 'Normal',
+      default: 'Pending Review',
     },
     notes: {
       type: String,
       trim: true,
-      maxlength: [500, 'Notes cannot exceed 500 characters'],
+      default: '',
+      maxlength: 500,
     },
     isPlaceholderDemo: {
       type: Boolean,
-      default: true,
+      default: false,
     },
   },
-  { _id: true }
+  { timestamps: true }
 );
 
-/**
- * Audit Log Subdocument Schema
- */
 const auditLogSchema = new mongoose.Schema(
   {
     accessorName: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 100,
     },
     accessorRole: {
       type: String,
       required: true,
       trim: true,
+      maxlength: 40,
     },
     accessorId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -63,204 +62,144 @@ const auditLogSchema = new mongoose.Schema(
     organization: {
       type: String,
       trim: true,
-      default: 'Emergency Medical Service',
+      default: '',
+      maxlength: 120,
     },
     accessType: {
       type: String,
       enum: ['ACCESS GRANTED', 'LIMITED ACCESS', 'ACCESS DENIED'],
-      default: 'ACCESS GRANTED',
+      required: true,
     },
     accessLevel: {
       type: String,
-      default: 'Paramedic Emergency Summary',
+      default: 'Emergency Summary',
+      maxlength: 100,
     },
     reason: {
       type: String,
       default: 'Emergency QR Scan',
+      maxlength: 250,
     },
     timestamp: {
-      type: String,
-      default: () =>
-        new Date().toLocaleString('en-IN', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: true,
-        }),
+      type: Date,
+      default: Date.now,
     },
   },
-  { _id: true }
+  { timestamps: false }
 );
 
-/**
- * Emergency Medical Profile Schema for LifeLink
- */
 const emergencyProfileSchema = new mongoose.Schema(
   {
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: [true, 'User ID reference is required'],
+      required: true,
       unique: true,
-      index: true,
     },
+
     bloodGroup: {
       type: String,
       enum: [
-        'A+ Positive',
-        'A- Negative',
-        'B+ Positive',
-        'B- Negative',
-        'AB+ Positive',
-        'AB- Negative',
-        'O+ Positive',
-        'O- Negative',
-        'A+',
-        'A-',
-        'B+',
-        'B-',
-        'AB+',
-        'AB-',
-        'O+',
-        'O-',
+        'A+ Positive', 'A- Negative',
+        'B+ Positive', 'B- Negative',
+        'AB+ Positive', 'AB- Negative',
+        'O+ Positive', 'O- Negative',
+        'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-',
         'Unknown',
       ],
       default: 'Unknown',
     },
+
     bloodGroupShort: {
       type: String,
-      trim: true,
       default: 'Unknown',
+      trim: true,
     },
+
     allergies: {
-      type: [
-        {
-          type: String,
-          trim: true,
-          maxlength: [80, 'Allergy item cannot exceed 80 characters'],
-        },
-      ],
+      type: [{ type: String, trim: true, maxlength: 80 }],
       default: [],
     },
+
     medicalHistory: {
-      type: [
-        {
-          type: String,
-          trim: true,
-          maxlength: [100, 'Condition name cannot exceed 100 characters'],
-        },
-      ],
+      type: [{ type: String, trim: true, maxlength: 100 }],
       default: [],
     },
+
     majorConditions: {
-      type: [
-        {
-          type: String,
-          trim: true,
-          maxlength: [100, 'Condition name cannot exceed 100 characters'],
-        },
-      ],
+      type: [{ type: String, trim: true, maxlength: 100 }],
       default: [],
     },
+
     currentMedications: {
-      type: [
-        {
-          type: String,
-          trim: true,
-          maxlength: [150, 'Medication item cannot exceed 150 characters'],
-        },
-      ],
+      type: [{ type: String, trim: true, maxlength: 150 }],
       default: [],
     },
+
     surgicalHistory: {
-      type: [
-        {
-          type: String,
-          trim: true,
-          maxlength: [150, 'Surgical history item cannot exceed 150 characters'],
-        },
-      ],
+      type: [{ type: String, trim: true, maxlength: 150 }],
       default: [],
     },
+
     emergencyContact: {
-      name: {
-        type: String,
-        trim: true,
-        maxlength: [100, 'Contact name cannot exceed 100 characters'],
-        default: '',
-      },
+      name: { type: String, trim: true, default: '', maxlength: 100 },
       relationship: {
         type: String,
         trim: true,
-        maxlength: [60, 'Relationship cannot exceed 60 characters'],
         default: 'Emergency Contact',
+        maxlength: 60,
       },
-      phone: {
-        type: String,
-        trim: true,
-        default: '',
-      },
+      phone: { type: String, trim: true, default: '', maxlength: 25 },
       alternatePhone: {
         type: String,
         trim: true,
         default: '',
+        maxlength: 25,
       },
     },
+
     fundingContact: {
-      provider: {
-        type: String,
-        trim: true,
-        maxlength: [100, 'Insurance provider name cannot exceed 100 characters'],
-        default: '',
-      },
-      policyNumber: {
-        type: String,
-        trim: true,
-        maxlength: [80, 'Policy number cannot exceed 80 characters'],
-        default: '',
-      },
+      provider: { type: String, trim: true, default: '', maxlength: 100 },
+      policyNumber: { type: String, trim: true, default: '', maxlength: 80 },
       coverageType: {
         type: String,
         trim: true,
         default: 'Emergency Medical Cover',
+        maxlength: 100,
       },
-      tpaHelpdesk: {
-        type: String,
-        trim: true,
-        default: '',
-      },
-      emergencyFundingApproved: {
-        type: Boolean,
-        default: false,
-      },
+      tpaHelpdesk: { type: String, trim: true, default: '', maxlength: 30 },
+      emergencyFundingApproved: { type: Boolean, default: false },
     },
+
     labReports: {
       type: [labReportSchema],
       default: [],
     },
+
     auditTrail: {
       type: [auditLogSchema],
       default: [],
     },
 
-    // Cryptographically Random Opaque QR Token (QR Generation Requirements 1, 2, 3)
+    // QR contains a URL/token only, never medical details.
     qrToken: {
       type: String,
       unique: true,
       sparse: true,
-      index: true,
+      select: false,
     },
+
     qrStatus: {
       type: String,
       enum: ['active', 'revoked'],
       default: 'active',
     },
+
     qrLastGeneratedAt: {
       type: Date,
-      default: Date.now,
+      default: null,
     },
+
     qrRevokedAt: {
       type: Date,
       default: null,
@@ -268,26 +207,23 @@ const emergencyProfileSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    minimize: false,
   }
 );
 
-// Helper function to generate a cryptographically strong random token
-export const generateSecureQRToken = () => {
-  const randomHex = crypto.randomBytes(32).toString('hex');
-  return `LLQR_${randomHex}`;
-};
+export const generateSecureQRToken = () =>
+  `LLQR_${crypto.randomBytes(32).toString('hex')}`;
 
-// Pre-save hook: compute bloodGroupShort
-emergencyProfileSchema.pre('save', function (next) {
-  if (this.bloodGroup && this.bloodGroup !== 'Unknown') {
-    this.bloodGroupShort = this.bloodGroup.split(' ')[0];
-  } else {
+emergencyProfileSchema.pre('save', function () {
+  if (!this.bloodGroup || this.bloodGroup === 'Unknown') {
     this.bloodGroupShort = 'Unknown';
+  } else {
+    this.bloodGroupShort = this.bloodGroup.split(' ')[0];
   }
-
-  next();
 });
 
 export const EmergencyProfile =
   mongoose.models.EmergencyProfile ||
   mongoose.model('EmergencyProfile', emergencyProfileSchema);
+
+export default EmergencyProfile;

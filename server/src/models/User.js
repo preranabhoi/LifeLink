@@ -1,110 +1,132 @@
+
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 
-/**
- * User Schema - Supports Patient, Doctor, Paramedic, and Admin roles
- */
+const ROLES = ['patient', 'doctor', 'paramedic', 'admin'];
+
 const userSchema = new mongoose.Schema(
   {
     fullName: {
       type: String,
       required: [true, 'Full name is required'],
       trim: true,
-      minlength: [2, 'Full name must be at least 2 characters long'],
+      minlength: [2, 'Full name must contain at least 2 characters'],
       maxlength: [100, 'Full name cannot exceed 100 characters'],
     },
+
     email: {
       type: String,
       required: [true, 'Email address is required'],
       trim: true,
       lowercase: true,
       unique: true,
-      index: true,
       match: [
-        /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
         'Please enter a valid email address',
       ],
     },
+
     mobileNumber: {
       type: String,
       required: [true, 'Mobile number is required'],
       trim: true,
       unique: true,
-      match: [
-        /^[+]?[0-9\s-]{10,15}$/,
-        'Please enter a valid mobile number (10 to 15 digits)',
-      ],
+      validate: {
+        validator(value) {
+          return /^\+?[0-9\s-]{10,18}$/.test(value);
+        },
+        message: 'Please enter a valid mobile number',
+      },
     },
+
     password: {
       type: String,
       required: [true, 'Password is required'],
-      minlength: [6, 'Password must be at least 6 characters long'],
-      select: false, // Never return password in queries by default
-    },
-    role: {
-      type: String,
-      enum: {
-        values: ['patient', 'doctor', 'paramedic', 'admin'],
-        message: '{VALUE} is not a valid LifeLink role',
-      },
-      default: 'patient',
+      minlength: [8, 'Password must contain at least 8 characters'],
+      select: false,
     },
 
-    // Patient-specific fields
+    role: {
+      type: String,
+      enum: ROLES,
+      default: 'patient',
+      required: true,
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+
+    // Patient
     lifeLinkId: {
       type: String,
       unique: true,
       sparse: true,
       trim: true,
     },
+
     dateOfBirth: {
       type: String,
       trim: true,
+      default: '',
     },
+
     gender: {
       type: String,
       enum: ['Male', 'Female', 'Other', 'Prefer not to say'],
       default: 'Prefer not to say',
     },
 
-    // Doctor-specific fields
+    // Doctor
     medicalRegistrationNumber: {
       type: String,
       trim: true,
-      sparse: true,
+      default: '',
     },
+
     stateMedicalCouncil: {
       type: String,
       trim: true,
       default: '',
     },
+
     specialization: {
-      type: String,
-      trim: true,
-    },
-    hospitalName: {
-      type: String,
-      trim: true,
-    },
-    doctorVerificationStatus: {
-      type: String,
-      enum: ['pending', 'approved', 'rejected'],
-      default: 'pending', // Doctors must start as pending approval (Requirement 9)
-    },
-    verificationRejectionReason: {
       type: String,
       trim: true,
       default: '',
     },
+
+    hospitalName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    doctorVerificationStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'pending',
+    },
+
+    verificationRejectionReason: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 500,
+    },
+
     verifiedAt: {
       type: Date,
       default: null,
     },
+
     verifiedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null,
     },
+
     verificationAuditTrail: {
       type: [
         {
@@ -126,10 +148,12 @@ const userSchema = new mongoose.Schema(
           changedByName: {
             type: String,
             default: 'System',
+            maxlength: 100,
           },
           reason: {
             type: String,
             default: '',
+            maxlength: 500,
           },
           timestamp: {
             type: Date,
@@ -140,96 +164,105 @@ const userSchema = new mongoose.Schema(
       default: [],
     },
 
-    // Paramedic-specific fields
+    // Paramedic
     badgeNumber: {
       type: String,
       trim: true,
-      sparse: true,
+      default: '',
     },
+
     paramedicOrganization: {
       type: String,
       trim: true,
+      default: '',
     },
 
-    // Identity Verification (Compliance: Prototype demo only — never claim official UIDAI/Aadhaar verification)
+    // Demo identity verification only — no official Aadhaar integration.
     identityVerificationStatus: {
       type: String,
       enum: ['not_started', 'pending_review', 'demo_verified'],
       default: 'not_started',
     },
+
     isOfficialAadhaarVerified: {
       type: Boolean,
-      default: false, // Strictly false: LifeLink has no active UIDAI integration
+      default: false,
+      immutable: true,
     },
+
     identityVerificationDisclaimer: {
       type: String,
       default: 'Demo verification only — not verified by UIDAI.',
     },
+
     demoVerificationCompletedAt: {
       type: Date,
       default: null,
     },
+
     isIdentityVerified: {
       type: Boolean,
       default: false,
     },
+
     verificationMethod: {
       type: String,
       enum: ['none', 'demo_simulation'],
       default: 'none',
     },
+
     consentGiven: {
       type: Boolean,
       default: false,
     },
+
     consentTimestamp: {
       type: Date,
       default: null,
     },
-    isActive: {
-      type: Boolean,
-      default: true,
-    },
   },
   {
     timestamps: true,
+    minimize: false,
+    toJSON: {
+      transform(_doc, ret) {
+        delete ret.password;
+        delete ret.__v;
+        return ret;
+      },
+    },
   }
 );
 
-// Pre-save hook: Hash password securely before storing
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) {
-    return next();
+// Hash only when a password is newly supplied or changed.
+// Do not pre-hash passwords in the controller.
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
+
+  if (this.$locals?.passwordAlreadyHashed) {
+    this.$locals.passwordAlreadyHashed = false;
+    return;
   }
 
-  // If already a valid bcrypt hash, skip hashing again
-  if (/^\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(this.password)) {
-    return next();
-  }
-
-  try {
-    const salt = await bcrypt.genSalt(12);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
-  } catch (err) {
-    next(err);
-  }
+  this.password = await bcrypt.hash(this.password, 12);
 });
 
-// Instance method: Verify candidate password against hashed password
 userSchema.methods.comparePassword = async function (candidatePassword) {
-  if (!this.password) {
+  if (!this.password || typeof candidatePassword !== 'string') {
     return false;
   }
+
   return bcrypt.compare(candidatePassword, this.password);
 };
 
-// Instance method: Return safe user representation without sensitive fields
 userSchema.methods.toSafeObject = function () {
-  const obj = this.toObject ? this.toObject() : { ...this };
+  const obj = this.toObject();
   delete obj.password;
   delete obj.__v;
   return obj;
 };
 
-export const User = mongoose.models.User || mongoose.model('User', userSchema);
+export const User =
+  mongoose.models.User || mongoose.model('User', userSchema);
+
+export default User;

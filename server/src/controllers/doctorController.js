@@ -1,24 +1,36 @@
+
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
 import { EmergencyProfile } from '../models/EmergencyProfile.js';
-import { AuditLog, recordAuditLog } from '../models/AuditLog.js';
+import { recordAuditLog } from '../models/AuditLog.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
+const isDatabaseReady = () => mongoose.connection.readyState === 1;
+
+const getCurrentDoctor = async (req) => {
+  const userId = req.user?._id || req.user?.id;
+  if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {
+    return null;
+  }
+
+  return User.findOne({ _id: userId, role: 'doctor' }).select('-password');
+};
+
 /**
- * @desc    Submit or update doctor verification credentials (Medical Reg No + State Medical Council)
- * @route   PUT /api/doctor/credentials
- * @access  Private (Doctor only)
+ * PUT /api/doctor/credentials
+ * Submit or update doctor credentials for admin review.
  */
 export const submitDoctorCredentials = async (req, res) => {
-  const userId = req.user._id || req.user.id;
-  const {
-    medicalRegistrationNumber,
-    stateMedicalCouncil,
-    hospitalName,
-    specialization,
-  } = req.body;
+  if (!isDatabaseReady()) {
+    return sendError(res, 'Database is unavailable. Credentials were not saved.', 503);
+  }
 
-  if (!medicalRegistrationNumber || !stateMedicalCouncil) {
+  const registrationNumber = String(req.body?.medicalRegistrationNumber || '').trim();
+  const council = String(req.body?.stateMedicalCouncil || '').trim();
+  const hospitalName = String(req.body?.hospitalName || '').trim();
+  const specialization = String(req.body?.specialization || '').trim();
+
+  if (!registrationNumber || !council) {
     return sendError(
       res,
       'Medical registration number and state medical council are required.',
@@ -26,36 +38,37 @@ export const submitDoctorCredentials = async (req, res) => {
     );
   }
 
-  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
-    return sendSuccess(
-      res,
-      {
-        medicalRegistrationNumber,
-        stateMedicalCouncil,
-        hospitalName: hospitalName || 'City Hospital',
-        specialization: specialization || 'Emergency Medicine',
-        doctorVerificationStatus: 'pending',
-      },
-      'Doctor credentials submitted for administrative review (decoupled mode).'
-    );
-  }
-
   try {
-    const doctor = await User.findById(userId);
-    if (!doctor || doctor.role !== 'doctor') {
+    const doctor = await getCurrentDoctor(req);
+
+    if (!doctor) {
       return sendError(res, 'Doctor account not found.', 404);
     }
 
-    doctor.medicalRegistrationNumber = medicalRegistrationNumber.trim();
-    doctor.stateMedicalCouncil = stateMedicalCouncil.trim();
-    if (hospitalName) doctor.hospitalName = hospitalName.trim();
-    if (specialization) doctor.specialization = specialization.trim();
+    // Prevent two doctors from using the same registration number.
+    const duplicate = await User.findOne({
+      _id: { $ne: doctor._id },
+      role: 'doctor',
+      medicalRegistrationNumber: registrationNumber,
+    });
 
-    // Reset status to pending upon new credential submission (Requirement 5)
+    if (duplicate) {
+      return sendError(res, 'That medical registration number is already in use.', 409);
+    }
+
+    doctor.medicalRegistrationNumber = registrationNumber;
+    doctor.stateMedicalCouncil = council;
+
+    if (hospitalName) doctor.hospitalName = hospitalName;
+    if (specialization) doctor.specialization = specialization;
+
+    // Any new credential submission must be reviewed again.
     doctor.doctorVerificationStatus = 'pending';
     doctor.verificationRejectionReason = '';
+    doctor.verifiedAt = null;
+    doctor.verifiedBy = null;
 
-    if (!doctor.verificationAuditTrail) {
+    if (!Array.isArray(doctor.verificationAuditTrail)) {
       doctor.verificationAuditTrail = [];
     }
 
@@ -64,7 +77,7 @@ export const submitDoctorCredentials = async (req, res) => {
       status: 'pending',
       changedBy: doctor._id,
       changedByName: doctor.fullName,
-      reason: `Credentials submitted with Council: ${stateMedicalCouncil}`,
+      reason: `Credentials submitted for review with council: ${council}`,
       timestamp: new Date(),
     });
 
@@ -76,46 +89,39 @@ export const submitDoctorCredentials = async (req, res) => {
       actorRole: 'doctor',
       action: 'VERIFICATION_STATUS_CHANGE',
       outcome: 'LIMITED_GRANTED',
-      reason: `Doctor submitted credentials for manual demo review (Council: ${stateMedicalCouncil})`,
+      reason: 'Doctor submitted credentials for administrative review.',
       accessLevel: 'Doctor Credential Submission',
+      organization: doctor.hospitalName || '',
     });
 
     return sendSuccess(
       res,
-      doctor.toSafeObject(),
-      'Doctor credentials submitted successfully. Status is pending manual administrator review.'
+      typeof doctor.toSafeObject === 'function'
+        ? doctor.toSafeObject()
+        : doctor.toObject({ transform: true }),
+      'Credentials submitted. Your status is pending administrator review.'
     );
-  } catch (err) {
-    throw err;
+  } catch (error) {
+    console.error('submitDoctorCredentials failed:', error.message);
+    if (error?.code === 11000) {
+      return sendError(res, 'That medical registration number is already in use.', 409);
+    }
+    return sendError(res, 'Unable to save doctor credentials.', 500);
   }
 };
 
 /**
- * @desc    Get current doctor's verification status & history
- * @route   GET /api/doctor/status
- * @access  Private (Doctor only)
+ * GET /api/doctor/status
+ * Return the current doctor's verification status and history.
  */
 export const getDoctorVerificationStatus = async (req, res) => {
-  const userId = req.user._id || req.user.id;
-
-  if (mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
-    return sendSuccess(
-      res,
-      {
-        doctorVerificationStatus: req.user.doctorVerificationStatus || 'pending',
-        medicalRegistrationNumber: req.user.medicalRegistrationNumber || 'MCI-2018-884920',
-        stateMedicalCouncil: req.user.stateMedicalCouncil || 'Maharashtra Medical Council',
-        hospitalName: req.user.hospitalName || 'Ruby Hall Clinic, Pune',
-        specialization: req.user.specialization || 'Emergency Medicine',
-        verificationRejectionReason: '',
-        verificationAuditTrail: [],
-      },
-      'Doctor verification status retrieved (decoupled mode).'
-    );
+  if (!isDatabaseReady()) {
+    return sendError(res, 'Database is unavailable.', 503);
   }
 
   try {
-    const doctor = await User.findById(userId).select('-password');
+    const doctor = await getCurrentDoctor(req);
+
     if (!doctor) {
       return sendError(res, 'Doctor account not found.', 404);
     }
@@ -123,115 +129,113 @@ export const getDoctorVerificationStatus = async (req, res) => {
     return sendSuccess(
       res,
       {
-        doctorVerificationStatus: doctor.doctorVerificationStatus,
-        medicalRegistrationNumber: doctor.medicalRegistrationNumber,
-        stateMedicalCouncil: doctor.stateMedicalCouncil,
-        hospitalName: doctor.hospitalName,
-        specialization: doctor.specialization,
-        verificationRejectionReason: doctor.verificationRejectionReason,
+        doctorVerificationStatus: doctor.doctorVerificationStatus || 'pending',
+        medicalRegistrationNumber: doctor.medicalRegistrationNumber || '',
+        stateMedicalCouncil: doctor.stateMedicalCouncil || '',
+        hospitalName: doctor.hospitalName || '',
+        specialization: doctor.specialization || '',
+        verificationRejectionReason: doctor.verificationRejectionReason || '',
         verificationAuditTrail: doctor.verificationAuditTrail || [],
-        verifiedAt: doctor.verifiedAt,
+        verifiedAt: doctor.verifiedAt || null,
       },
-      'Doctor verification status retrieved successfully.'
+      'Doctor verification status retrieved.'
     );
-  } catch (err) {
-    throw err;
+  } catch (error) {
+    console.error('getDoctorVerificationStatus failed:', error.message);
+    return sendError(res, 'Unable to retrieve verification status.', 500);
   }
 };
 
 /**
- * @desc    Doctor retrieves full patient medical records (Requires Approved Doctor status)
- * @route   GET /api/doctor/patient/:id
- * @access  Private (Approved Doctor only)
+ * GET /api/doctor/patient/:id
+ * Only currently approved doctors can retrieve full patient records.
+ * The patient identifier can be a MongoDB ObjectId or LifeLink ID.
  */
 export const getPatientMedicalRecords = async (req, res) => {
-  const { id } = req.params;
-  const doctor = req.user;
+  const requestedId = String(req.params?.id || '').trim();
 
-  // Enforce server-side verification check (Requirement 3 & 4)
-  if (doctor.doctorVerificationStatus !== 'approved') {
-    await recordAuditLog({
-      actorId: doctor._id || doctor.id,
-      actorName: doctor.fullName || 'Unverified Doctor',
-      actorRole: 'doctor',
-      patientLifeLinkId: id,
-      action: 'ACCESS_DENIED_UNVERIFIED_DOCTOR',
-      outcome: 'DENIED',
-      reason: `Access blocked: Doctor verification is ${doctor.doctorVerificationStatus || 'pending'}`,
-      accessLevel: 'Full Doctor Access Blocked',
-    });
-
-    return sendError(
-      res,
-      'Doctor credentials are not verified. Access to protected patient medical records is forbidden until approved by hospital administrator.',
-      403,
-      { status: doctor.doctorVerificationStatus }
-    );
+  if (!requestedId) {
+    return sendError(res, 'Patient identifier is required.', 400);
   }
 
-  if (mongoose.connection.readyState !== 1) {
-    await recordAuditLog({
-      actorId: doctor._id || doctor.id,
-      actorName: doctor.fullName || 'Dr. Verified',
-      actorRole: 'doctor',
-      patientLifeLinkId: id,
-      action: 'DOCTOR_CLINICAL_ACCESS',
-      outcome: 'GRANTED',
-      reason: 'Full medical record accessed by approved physician (decoupled mode)',
-      accessLevel: 'Full Doctor Access',
-    });
-
-    return sendSuccess(
-      res,
-      {
-        patient: { fullName: 'Verified Patient', lifeLinkId: id },
-        medicalProfile: {
-          bloodGroup: 'O+ Positive',
-          allergies: ['No known drug allergies'],
-          medicalHistory: ['No chronic conditions recorded'],
-          surgicalHistory: ['None recorded'],
-          currentMedications: ['None reported'],
-          labReports: [],
-        },
-      },
-      'Patient clinical record retrieved by verified doctor.'
-    );
+  if (!isDatabaseReady()) {
+    return sendError(res, 'Database is unavailable. Patient records cannot be retrieved.', 503);
   }
 
   try {
-    // Find patient by Mongo ObjectId or LifeLink ID
-    const patient = await User.findOne({
-      $or: [
-        ...(id.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: id }] : []),
-        { lifeLinkId: id.toUpperCase() },
-      ],
-      role: 'patient',
-    }).select('-password');
+    // Do not rely only on the role/status embedded in the JWT.
+    const doctor = await getCurrentDoctor(req);
 
-    if (!patient) {
-      return sendError(res, 'Patient not found with the provided identifier.', 404);
+    if (!doctor) {
+      return sendError(res, 'Doctor account not found.', 404);
     }
 
-    const medicalProfile = await EmergencyProfile.findOne({ userId: patient._id });
+    if (doctor.doctorVerificationStatus !== 'approved') {
+      await recordAuditLog({
+        actorId: doctor._id,
+        actorName: doctor.fullName || 'Unverified Doctor',
+        actorRole: 'doctor',
+        patientLifeLinkId: requestedId,
+        action: 'ACCESS_DENIED_UNVERIFIED_DOCTOR',
+        outcome: 'DENIED',
+        reason: `Doctor verification status is ${doctor.doctorVerificationStatus || 'pending'}.`,
+        accessLevel: 'Full Doctor Access',
+        organization: doctor.hospitalName || '',
+      });
 
-    // Record audit event in patient's profile audit trail
+      return sendError(
+        res,
+        'Your credentials are not approved. Patient records are restricted until an administrator approves your account.',
+        403,
+        { status: doctor.doctorVerificationStatus || 'pending' }
+      );
+    }
+
+    const patientFilter = {
+      role: 'patient',
+      $or: [
+        { lifeLinkId: requestedId.toUpperCase() },
+        ...(mongoose.Types.ObjectId.isValid(requestedId)
+          ? [{ _id: requestedId }]
+          : []),
+      ],
+    };
+
+    const patient = await User.findOne(patientFilter).select('-password');
+
+    if (!patient) {
+      return sendError(res, 'Patient not found.', 404);
+    }
+
+    const medicalProfile = await EmergencyProfile.findOne({
+      userId: patient._id,
+    });
+
+    // Record access in the profile's audit trail.
     if (medicalProfile) {
+      if (!Array.isArray(medicalProfile.auditTrail)) {
+        medicalProfile.auditTrail = [];
+      }
+
       medicalProfile.auditTrail.unshift({
         accessorName: doctor.fullName || 'Approved Physician',
-        accessorRole: 'MD (Emergency Medicine)',
+        accessorRole: 'doctor',
         accessorId: doctor._id,
-        organization: doctor.hospitalName || 'Hospital Clinical Care',
+        organization: doctor.hospitalName || 'Clinical Care',
         accessType: 'ACCESS GRANTED',
         accessLevel: 'Full Doctor Access',
-        reason: 'Authorized Physician Clinical Lookup',
+        reason: 'Patient record accessed by an approved doctor.',
+        timestamp: new Date(),
       });
+
+      // Keep the embedded trail bounded.
       if (medicalProfile.auditTrail.length > 50) {
         medicalProfile.auditTrail = medicalProfile.auditTrail.slice(0, 50);
       }
+
       await medicalProfile.save();
     }
 
-    // Record system-wide audit entry
     await recordAuditLog({
       actorId: doctor._id,
       actorName: doctor.fullName,
@@ -241,15 +245,16 @@ export const getPatientMedicalRecords = async (req, res) => {
       patientName: patient.fullName,
       action: 'DOCTOR_CLINICAL_ACCESS',
       outcome: 'GRANTED',
-      reason: 'Authorized physician clinical lookup',
+      reason: 'Patient record accessed by an approved doctor.',
       accessLevel: 'Full Doctor Access',
-      organization: doctor.hospitalName || 'Hospital Emergency Dept',
+      organization: doctor.hospitalName || 'Clinical Care',
     });
 
     return sendSuccess(
       res,
       {
         patient: {
+          _id: patient._id,
           fullName: patient.fullName,
           lifeLinkId: patient.lifeLinkId,
           dateOfBirth: patient.dateOfBirth,
@@ -257,12 +262,13 @@ export const getPatientMedicalRecords = async (req, res) => {
           isIdentityVerified: Boolean(patient.isIdentityVerified),
         },
         medicalProfile: medicalProfile || null,
-        accessGrantedBy: 'Verified Physician Credential Authorization',
+        accessGrantedBy: 'Approved Doctor',
         accessTimestamp: new Date().toISOString(),
       },
-      'Full patient medical record retrieved successfully by verified doctor.'
+      'Patient medical record retrieved.'
     );
-  } catch (err) {
-    throw err;
+  } catch (error) {
+    console.error('getPatientMedicalRecords failed:', error.message);
+    return sendError(res, 'Unable to retrieve patient medical records.', 500);
   }
 };

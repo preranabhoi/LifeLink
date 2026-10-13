@@ -1,16 +1,19 @@
+
 import mongoose from 'mongoose';
 import { config } from './env.js';
 
-let isConnecting = false;
+let connectionPromise = null;
 
-// Register global Mongoose connection lifecycle listeners
 mongoose.connection.on('connected', () => {
-  const host = mongoose.connection.host || 'MongoDB Atlas';
-  console.log(`✅ [LifeLink Database] MongoDB connection established successfully (${host})`);
+  console.log(
+    `✅ [LifeLink Database] MongoDB connected (${mongoose.connection.host || 'host unavailable'})`
+  );
 });
 
-mongoose.connection.on('error', (err) => {
-  console.error(`❌ [LifeLink Database] MongoDB connection error: ${err.message}`);
+mongoose.connection.on('error', (error) => {
+  console.error(
+    `❌ [LifeLink Database] MongoDB connection error: ${error.message}`
+  );
 });
 
 mongoose.connection.on('disconnected', () => {
@@ -21,46 +24,77 @@ mongoose.connection.on('reconnected', () => {
   console.log('🔄 [LifeLink Database] MongoDB reconnected');
 });
 
+const isValidMongoUri = (uri) => {
+  if (!uri || typeof uri !== 'string') return false;
+
+  const value = uri.trim().toLowerCase();
+
+  return (
+    (value.startsWith('mongodb://') ||
+      value.startsWith('mongodb+srv://')) &&
+    !value.includes('<username>') &&
+    !value.includes('<password>') &&
+    !value.includes('your_username') &&
+    !value.includes('your_password')
+  );
+};
+
 /**
- * Connect to MongoDB Atlas with graceful handling of placeholder/unconfigured URI
+ * Connect to MongoDB.
+ * In production, the app must not continue without a database.
  */
 export const connectDB = async () => {
-  if (!config.mongoUri || config.mongoUri.includes('<username>') || config.mongoUri.includes('<password>')) {
-    console.warn('⚠️ [LifeLink Database] MONGODB_URI is not configured or contains placeholder credentials.');
-    console.warn('ℹ️ [LifeLink Database] Running backend in decoupled mode. Set a valid MONGODB_URI in server/.env to enable live persistence.');
-    return null;
-  }
-
   if (mongoose.connection.readyState === 1) {
     return mongoose.connection;
   }
 
-  if (isConnecting) {
+  if (!isValidMongoUri(config.mongoUri)) {
+    const message =
+      'MONGODB_URI is missing or contains placeholder credentials.';
+
+    if (config.isProduction) {
+      throw new Error(`[LifeLink Database] ${message}`);
+    }
+
+    console.warn(`⚠️ [LifeLink Database] ${message}`);
+    console.warn(
+      'ℹ️ Configure server/.env to enable persistent database operations.'
+    );
+
     return null;
   }
 
-  try {
-    isConnecting = true;
-    const conn = await mongoose.connect(config.mongoUri, {
-      serverSelectionTimeoutMS: 5000,
+  if (connectionPromise) {
+    return connectionPromise;
+  }
+
+  connectionPromise = mongoose
+    .connect(config.mongoUri, {
+      serverSelectionTimeoutMS: 10000,
       socketTimeoutMS: 45000,
       autoIndex: !config.isProduction,
+    })
+    .then(() => mongoose.connection)
+    .catch((error) => {
+      console.error(
+        `❌ [LifeLink Database] Connection failed: ${error.message}`
+      );
+
+      if (config.isProduction) {
+        throw error;
+      }
+
+      return null;
+    })
+    .finally(() => {
+      connectionPromise = null;
     });
-    isConnecting = false;
-    return conn;
-  } catch (error) {
-    isConnecting = false;
-    console.error(`❌ [LifeLink Database] Failed to connect: ${error.message}`);
-    if (config.isProduction) {
-      console.error('Fatal: MongoDB connection required in production mode. Exiting.');
-      process.exit(1);
-    }
-    return null;
-  }
+
+  return connectionPromise;
 };
 
 /**
- * Disconnect from MongoDB (useful for tests and graceful shutdown)
+ * Disconnect from MongoDB, useful for tests and graceful shutdown.
  */
 export const disconnectDB = async () => {
   if (mongoose.connection.readyState !== 0) {
@@ -69,7 +103,7 @@ export const disconnectDB = async () => {
 };
 
 /**
- * Returns sanitized database connection status without exposing sensitive credentials or full URI
+ * Return database status without exposing the connection URI.
  */
 export const getDatabaseStatus = () => {
   const states = {
@@ -77,60 +111,57 @@ export const getDatabaseStatus = () => {
     1: 'connected',
     2: 'connecting',
     3: 'disconnecting',
-    99: 'uninitialized',
   };
 
   const stateCode = mongoose.connection.readyState;
-  const isConnected = stateCode === 1;
-
-  // Masked host information (only return cluster domain if available, never credentials)
-  let safeHost = null;
-  if (mongoose.connection.host) {
-    // E.g. cluster0.mongodb.net or localhost
-    safeHost = mongoose.connection.host.replace(/.*@/, '');
-  }
+  const host = mongoose.connection.host || null;
 
   return {
     stateCode,
     status: states[stateCode] || 'unknown',
-    isConnected,
-    isConfigured: Boolean(config.mongoUri && !config.mongoUri.includes('<username>')),
-    host: safeHost,
+    isConnected: stateCode === 1,
+    isConfigured: isValidMongoUri(config.mongoUri),
+    host,
     name: mongoose.connection.name || null,
   };
 };
 
 /**
- * Ping database to verify live read/write responsiveness
+ * Check whether MongoDB is responding.
  */
 export const pingDatabase = async () => {
   const status = getDatabaseStatus();
+
   if (!status.isConnected || !mongoose.connection.db) {
     return {
       success: false,
       status: status.status,
       latencyMs: null,
-      message: 'Database is not currently connected',
+      message: 'Database is not currently connected.',
     };
   }
 
   try {
     const startTime = Date.now();
+
     await mongoose.connection.db.admin().ping();
-    const latencyMs = Date.now() - startTime;
 
     return {
       success: true,
       status: 'connected',
-      latencyMs,
-      message: 'MongoDB ping successful',
+      latencyMs: Date.now() - startTime,
+      message: 'MongoDB ping successful.',
     };
-  } catch (err) {
+  } catch (error) {
+    console.error(
+      `[LifeLink Database] Ping failed: ${error.message}`
+    );
+
     return {
       success: false,
       status: 'error',
       latencyMs: null,
-      message: err.message,
+      message: 'MongoDB ping failed.',
     };
   }
 };

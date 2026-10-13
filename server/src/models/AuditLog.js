@@ -1,10 +1,27 @@
+
 import mongoose from 'mongoose';
 
-/**
- * System Audit Log Schema
- * Records access attempts, verification changes, and emergency scans.
- * Crucial Rule (Audit Trail Requirement 3): NEVER store passwords, tokens, Aadhaar numbers, or raw medical record contents!
- */
+const AUDIT_ROLES = [
+  'patient',
+  'doctor',
+  'paramedic',
+  'admin',
+  'system',
+  'unauthenticated',
+];
+
+const AUDIT_ACTIONS = [
+  'QR_EMERGENCY_SCAN',
+  'DOCTOR_CLINICAL_ACCESS',
+  'PROFILE_UPDATE',
+  'VERIFICATION_STATUS_CHANGE',
+  'QR_REVOCATION',
+  'QR_REGENERATION',
+  'ACCESS_DENIED_UNVERIFIED_DOCTOR',
+  'ACCESS_DENIED_UNAUTHORIZED',
+  'PATIENT_AUDIT_VIEW',
+];
+
 const auditLogSchema = new mongoose.Schema(
   {
     actorId: {
@@ -13,73 +30,80 @@ const auditLogSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+
     actorName: {
       type: String,
-      required: [true, 'Actor name is required'],
+      required: true,
       trim: true,
+      maxlength: 100,
     },
+
     actorRole: {
       type: String,
-      required: [true, 'Actor role is required'],
-      trim: true,
-      enum: ['patient', 'doctor', 'paramedic', 'admin', 'system', 'unauthenticated'],
+      required: true,
+      enum: AUDIT_ROLES,
     },
+
     patientId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null,
       index: true,
     },
+
     patientLifeLinkId: {
       type: String,
       trim: true,
       default: '',
-      index: true,
+      maxlength: 100,
     },
+
     patientName: {
       type: String,
       trim: true,
       default: '',
+      maxlength: 100,
     },
+
     action: {
       type: String,
       required: true,
-      enum: [
-        'QR_EMERGENCY_SCAN',
-        'DOCTOR_CLINICAL_ACCESS',
-        'PROFILE_UPDATE',
-        'VERIFICATION_STATUS_CHANGE',
-        'QR_REVOCATION',
-        'QR_REGENERATION',
-        'ACCESS_DENIED_UNVERIFIED_DOCTOR',
-        'ACCESS_DENIED_UNAUTHORIZED',
-        'PATIENT_AUDIT_VIEW',
-      ],
+      enum: AUDIT_ACTIONS,
     },
+
     accessLevel: {
       type: String,
       default: 'Emergency Summary',
+      maxlength: 100,
     },
+
     outcome: {
       type: String,
-      enum: ['GRANTED', 'LIMITED_GRANTED', 'DENIED', 'BLOCKED'],
       required: true,
+      enum: ['GRANTED', 'LIMITED_GRANTED', 'DENIED', 'BLOCKED'],
       index: true,
     },
+
     reason: {
       type: String,
       trim: true,
       default: '',
+      maxlength: 250,
     },
+
     organization: {
       type: String,
       trim: true,
       default: 'Emergency Medical Services',
+      maxlength: 120,
     },
+
     ipAddress: {
       type: String,
-      default: '127.0.0.1',
+      default: '',
+      maxlength: 64,
     },
+
     timestamp: {
       type: Date,
       default: Date.now,
@@ -88,20 +112,25 @@ const auditLogSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    minimize: false,
   }
 );
 
-// In-memory array fallback for decoupled testing
-export const decoupledAuditLogs = [];
+auditLogSchema.index({ patientId: 1, timestamp: -1 });
+auditLogSchema.index({ actorId: 1, timestamp: -1 });
+
+export const AuditLog =
+  mongoose.models.AuditLog ||
+  mongoose.model('AuditLog', auditLogSchema);
 
 /**
- * Safe Audit Logger Helper
- * Ensures sanitization before persistence
+ * Writes an audit record to MongoDB.
+ * Never include passwords, OTPs, QR tokens, or medical record contents.
  */
 export const recordAuditLog = async ({
   actorId = null,
   actorName = 'Authorized Personnel',
-  actorRole = 'paramedic',
+  actorRole = 'system',
   patientId = null,
   patientLifeLinkId = '',
   patientName = '',
@@ -109,43 +138,31 @@ export const recordAuditLog = async ({
   accessLevel = 'Emergency Summary',
   outcome = 'GRANTED',
   reason = '',
-  organization = 'Emergency Services',
-  ipAddress = '127.0.0.1',
+  organization = 'Emergency Medical Services',
+  ipAddress = '',
 }) => {
-  const sanitizedEntry = {
+  const safeText = (value, maxLength) =>
+    String(value ?? '').trim().slice(0, maxLength);
+
+  const entry = {
     actorId,
-    actorName: String(actorName).trim().substring(0, 100),
-    actorRole: String(actorRole).trim().toLowerCase(),
+    actorName: safeText(actorName, 100) || 'Authorized Personnel',
+    actorRole: safeText(actorRole, 40).toLowerCase(),
     patientId,
-    patientLifeLinkId: String(patientLifeLinkId).trim().toUpperCase(),
-    patientName: String(patientName).trim().substring(0, 100),
+    patientLifeLinkId: safeText(patientLifeLinkId, 100),
+    patientName: safeText(patientName, 100),
     action,
-    accessLevel,
+    accessLevel: safeText(accessLevel, 100),
     outcome,
-    reason: String(reason).trim().substring(0, 250),
-    organization: String(organization).trim().substring(0, 120),
-    ipAddress: String(ipAddress).trim(),
+    reason: safeText(reason, 250),
+    organization: safeText(organization, 120),
+    ipAddress: safeText(ipAddress, 64),
     timestamp: new Date(),
   };
 
-  if (mongoose.connection.readyState === 1) {
-    try {
-      const log = await AuditLog.create(sanitizedEntry);
-      return log;
-    } catch (err) {
-      console.warn('Failed to write audit log to MongoDB:', err.message);
-    }
-  }
-
-  // Record in memory store
-  const mockLog = {
-    _id: `aud_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
-    ...sanitizedEntry,
-  };
-  decoupledAuditLogs.unshift(mockLog);
-  if (decoupledAuditLogs.length > 200) decoupledAuditLogs.pop();
-  return mockLog;
+  // Let persistence errors reach the caller so sensitive operations
+  // can handle logging failure explicitly.
+  return AuditLog.create(entry);
 };
 
-export const AuditLog =
-  mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);
+export default AuditLog;
