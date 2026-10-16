@@ -5,9 +5,9 @@
 import { api } from './api';
 
 export const authService = {
-  // Login with identifier (email/phone) and password
-  login: async (identifier, password) => {
-    return api.post('/auth/login', { identifier, password });
+  // Login with identifier (email/phone/licence), password, and optional role
+  login: async (identifier, password, role) => {
+    return api.post('/auth/login', { identifier, password, role });
   },
 
   // Direct Register Patient

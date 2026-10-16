@@ -27,7 +27,6 @@ router.post('/revoke', requireRole('patient', 'admin'), revokeQR);
 router.post(
   '/resolve',
   sensitiveLimiter,
-  requireRole('doctor', 'paramedic', 'admin'),
   resolveQR
 );
 

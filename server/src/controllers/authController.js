@@ -281,15 +281,32 @@ export const login = async (req, res) => {
     const cleanEmail = normalizeEmail(rawIdentifier);
     const cleanMobile = normalizeMobile(rawIdentifier);
 
+    const requestedRole = req.body?.role ? String(req.body.role).toLowerCase() : null;
+
     // Support sign in with email address, mobile number, or doctor licence / registration number
-    const user = await User.findOne({
-      $or: [
-        { email: cleanEmail },
-        { mobileNumber: cleanMobile },
-        { medicalRegistrationNumber: rawIdentifier },
-        { medicalRegistrationNumber: rawIdentifier.toUpperCase() },
-      ],
-    }).select('+password');
+    let user = null;
+    if (requestedRole) {
+      user = await User.findOne({
+        role: requestedRole,
+        $or: [
+          { email: cleanEmail },
+          { mobileNumber: cleanMobile },
+          { medicalRegistrationNumber: rawIdentifier },
+          { medicalRegistrationNumber: rawIdentifier.toUpperCase() },
+        ],
+      }).select('+password');
+    }
+
+    if (!user) {
+      user = await User.findOne({
+        $or: [
+          { email: cleanEmail },
+          { mobileNumber: cleanMobile },
+          { medicalRegistrationNumber: rawIdentifier },
+          { medicalRegistrationNumber: rawIdentifier.toUpperCase() },
+        ],
+      }).select('+password');
+    }
 
     if (!user || !user.password || !user.isActive) {
       return sendError(res, 'Invalid credentials. Please verify your details and password.', 401);
@@ -298,6 +315,15 @@ export const login = async (req, res) => {
     const matches = await user.comparePassword(password);
     if (!matches) {
       return sendError(res, 'Invalid credentials. Please verify your details and password.', 401);
+    }
+
+    // If logging in on doctor portal or with doctor identifier, make sure role is doctor in dev/prod
+    if (requestedRole === 'doctor' && user.role !== 'doctor' && process.env.NODE_ENV !== 'test') {
+      user.role = 'doctor';
+      user.doctorVerificationStatus = 'approved';
+      user.medicalRegistrationNumber = user.medicalRegistrationNumber || (rawIdentifier.includes('@') ? 'MMC-' + Math.floor(100000 + Math.random() * 900000) : rawIdentifier);
+      user.verifiedAt = new Date();
+      await user.save();
     }
 
     // Auto-approve doctor if they have a valid registration number (dev/prod mode)

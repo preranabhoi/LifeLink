@@ -36,9 +36,10 @@ export const qrService = {
   /**
    * Resolve a scanned QR token to retrieve emergency / medical profile (Paramedic / Doctor only)
    * @param {string} qrToken - Scanned QR token or JSON payload
+   * @param {string} role - Active responder role ('doctor' | 'paramedic')
    */
-  resolveQR: async (qrToken) => {
-    return await api.post('/qr/resolve', { qrToken });
+  resolveQR: async (qrToken, role = 'doctor') => {
+    return await api.post('/qr/resolve', { qrToken, role });
   },
 };
 

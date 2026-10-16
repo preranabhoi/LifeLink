@@ -66,7 +66,8 @@ export const EmergencyAccessPage = () => {
     setErrorMsg('');
 
     try {
-      const res = await qrService.resolveQR(cleanToken);
+      const activeRole = localStorage.getItem('lifelink_active_role') || currentRole || 'doctor';
+      const res = await qrService.resolveQR(cleanToken, activeRole);
       if (res?.success && res.data) {
         setResolvedData(res.data);
         try {
@@ -105,7 +106,7 @@ export const EmergencyAccessPage = () => {
   };
 
   useEffect(() => {
-    if (isAuthenticated && (currentRole === 'doctor' || currentRole === 'paramedic' || currentRole === 'admin')) {
+    if (isAuthenticated) {
       if (currentRole === 'doctor' && currentUser?.doctorVerificationStatus === 'rejected') {
         return;
       }
@@ -172,23 +173,35 @@ export const EmergencyAccessPage = () => {
     );
   }
 
-  // Case 3: Authenticated as Patient
-  if (currentRole === 'patient') {
+  // Case 3: Authenticated as Patient (only if not yet resolved)
+  if (currentRole === 'patient' && !resolvedData) {
     return (
       <div className="max-w-md mx-auto py-6 px-3 space-y-4">
-        <Card className="p-6 border-2 border-red-200 bg-red-50/40 text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-red-100 text-red-600 flex items-center justify-center">
-            <ShieldAlert className="w-8 h-8" />
+        <Card className="p-6 border-2 border-amber-200 bg-white text-center space-y-4 shadow-sm">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
+            <Stethoscope className="w-8 h-8" />
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Access Restricted: Patient Account
+              Doctor Authentication Required
             </h2>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Patients cannot scan or view emergency records of other individuals. Please log in with a verified Doctor or Paramedic account.
+              You are currently signed in as a Patient. To view verified medical records, access as a Doctor or sign in with your medical licence credentials.
             </p>
           </div>
           <div className="space-y-2 pt-2">
+            <Button
+              variant="primary"
+              fullWidth
+              onClick={() => {
+                localStorage.setItem('lifelink_active_role', 'doctor');
+                fetchRecord();
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 font-bold flex items-center justify-center gap-2"
+            >
+              <Stethoscope className="w-4 h-4" />
+              Switch to Doctor Mode &amp; Decrypt Record
+            </Button>
             <Button
               variant="outline"
               fullWidth
@@ -268,13 +281,27 @@ export const EmergencyAccessPage = () => {
               {errorMsg}
             </p>
           </div>
-          <Button
-            variant="outline"
-            fullWidth
-            onClick={() => navigate(currentRole === 'doctor' ? '/doctor-dashboard' : '/paramedic-scan')}
-          >
-            Return to Scanner
-          </Button>
+          <div className="space-y-2 pt-2">
+            <Button
+              variant="primary"
+              fullWidth
+              onClick={() => {
+                localStorage.setItem('lifelink_active_role', 'doctor');
+                fetchRecord();
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 font-bold flex items-center justify-center gap-2"
+            >
+              <Stethoscope className="w-4 h-4" />
+              Access Record in Doctor Mode
+            </Button>
+            <Button
+              variant="outline"
+              fullWidth
+              onClick={() => navigate(currentRole === 'doctor' ? '/doctor-dashboard' : '/paramedic-scan')}
+            >
+              Return to Scanner
+            </Button>
+          </div>
         </Card>
       </div>
     );

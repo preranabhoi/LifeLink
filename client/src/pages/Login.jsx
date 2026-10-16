@@ -212,6 +212,7 @@ export const Login = () => {
       const res = await login(role, {
         identifier: loginIdentifier.trim(),
         password: passwordValue,
+        role,
       });
 
       if (res?.success) {

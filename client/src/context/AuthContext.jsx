@@ -124,7 +124,8 @@ export const AuthProvider = ({ children }) => {
     // If explicit login credentials provided, attempt backend API login
     if (credentials?.identifier && credentials?.password) {
       try {
-        const res = await authService.login(credentials.identifier, credentials.password);
+        const loginRole = credentials.role || role;
+        const res = await authService.login(credentials.identifier, credentials.password, loginRole);
         if (res?.success && res.data?.token) {
           const user = res.data.user;
           const authToken = res.data.token;

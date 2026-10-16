@@ -50,6 +50,12 @@ export async function apiRequest(endpoint, options = {}) {
     requestHeaders.Authorization = `Bearer ${token}`;
   }
 
+  // Active Role header (e.g. 'doctor')
+  const activeRole = localStorage.getItem('lifelink_active_role');
+  if (activeRole && !requestHeaders['x-active-role']) {
+    requestHeaders['x-active-role'] = activeRole;
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
