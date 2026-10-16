@@ -16,6 +16,7 @@ import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import PageHeader from '../components/common/PageHeader';
 import QRScanner from '../components/common/QRScanner';
+import PWAInstallBanner from '../components/common/PWAInstallBanner';
 import { useAuth } from '../context/AuthContext';
 import { qrService } from '../services/qrService';
 
@@ -50,8 +51,17 @@ export const ParamedicScanner = () => {
     if (!scannedToken) return;
     let cleanToken = scannedToken.trim();
     if (cleanToken.includes('/emergency/')) {
-      cleanToken = cleanToken.split('/emergency/')[1].split(/[?#]/)[0];
+      const parts = cleanToken.split('/emergency/');
+      if (parts[1]) {
+        cleanToken = parts[1].split(/[?#]/)[0];
+      }
     }
+    try {
+      cleanToken = decodeURIComponent(cleanToken);
+    } catch {
+      // ignore
+    }
+    cleanToken = cleanToken.trim().replace(/\/+$/, '');
     navigate(`/emergency/${cleanToken}`);
   };
 
@@ -62,6 +72,12 @@ export const ParamedicScanner = () => {
       <PageHeader
         title="Scan Patient QR"
         backTo={isDoctor ? '/doctor-dashboard' : '/welcome'}
+      />
+
+      {/* PWA Install Button on Scanner Page */}
+      <PWAInstallBanner
+        title="Install Scanner App"
+        description="Add LifeLink to home screen for faster native-speed camera scanning"
       />
 
       {/* Role & Verification Badge Header */}

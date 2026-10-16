@@ -61,7 +61,7 @@ export const QRScanner = ({
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       try {
         const parsed = JSON.parse(trimmed);
-        if (parsed.token) return parsed.token;
+        if (parsed.token) return parsed.token.trim();
       } catch (e) {
         // Fallback to raw string
       }
@@ -70,10 +70,17 @@ export const QRScanner = ({
     // Check if URL format: https://.../emergency/LLQR_... or https://.../emergency/LK...
     if (trimmed.includes('/emergency/')) {
       const parts = trimmed.split('/emergency/');
-      if (parts[1]) return parts[1].split('?')[0];
+      if (parts[1]) {
+        const cleanPart = parts[1].split(/[?#]/)[0].replace(/\/+$/, '');
+        return decodeURIComponent(cleanPart).trim();
+      }
     }
 
-    return trimmed;
+    try {
+      return decodeURIComponent(trimmed).trim();
+    } catch {
+      return trimmed;
+    }
   };
 
   /**
@@ -102,27 +109,65 @@ export const QRScanner = ({
       });
       html5QrCodeRef.current = scanner;
 
+      // Responsive qrbox based on viewfinder to prevent mobile sizing crashes
       const config = {
-        fps: 10,
-        qrbox: { width: 250, height: 250 },
-        aspectRatio: 1.0,
+        fps: 15,
+        qrbox: (viewfinderWidth, viewfinderHeight) => {
+          const edge = Math.min(viewfinderWidth, viewfinderHeight);
+          const boxSize = Math.max(160, Math.floor(edge * 0.72));
+          return { width: boxSize, height: boxSize };
+        },
+        experimentalFeatures: {
+          useBarCodeDetectorIfSupported: true,
+        },
       };
 
-      await scanner.start(
-        { facingMode: 'environment' }, // Prefer rear/environment camera on phones
-        config,
-        (decodedText) => {
-          // Successful QR scan
-          const token = extractToken(decodedText);
+      const onScanSuccessCallback = (decodedText) => {
+        const token = extractToken(decodedText);
+        if (token) {
           stopCameraScanner();
           if (onScanSuccess) {
             onScanSuccess(token);
           }
-        },
-        (errorMessage) => {
-          // Frame-by-frame non-match (normal during video scanning)
         }
-      );
+      };
+
+      const onScanFailureCallback = () => {
+        // Frame-by-frame non-match during video scanning (normal)
+      };
+
+      try {
+        // 1. First attempt: standard rear camera constraint
+        await scanner.start(
+          { facingMode: 'environment' },
+          config,
+          onScanSuccessCallback,
+          onScanFailureCallback
+        );
+      } catch (envError) {
+        console.warn('Initial facingMode environment failed, checking camera devices list:', envError);
+        // 2. Second attempt: Enumerate devices and select back camera
+        const devices = await Html5Qrcode.getCameras().catch(() => []);
+        if (devices && devices.length > 0) {
+          const rearCamera =
+            devices.find((d) => /back|rear|environment/i.test(d.label)) ||
+            devices[devices.length - 1];
+          await scanner.start(
+            rearCamera.id,
+            config,
+            onScanSuccessCallback,
+            onScanFailureCallback
+          );
+        } else {
+          // 3. Final fallback: User/front camera
+          await scanner.start(
+            { facingMode: 'user' },
+            config,
+            onScanSuccessCallback,
+            onScanFailureCallback
+          );
+        }
+      }
 
       if (isMountedRef.current) {
         setIsScanning(true);
@@ -263,7 +308,9 @@ export const QRScanner = ({
         {/* html5-qrcode DOM Target Element */}
         <div
           id={SCANNER_REGION_ID}
-          className={`w-full h-full ${isScanning ? 'block' : 'hidden'}`}
+          className={`w-full h-full overflow-hidden rounded-2xl ${
+            isScanning ? 'block' : 'opacity-0 absolute pointer-events-none'
+          }`}
         />
 
         {/* Placeholder / Inactive Camera Overlay */}

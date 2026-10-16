@@ -19,11 +19,20 @@ import {
   Loader2,
   Lock,
   Sparkles,
+  User,
+  Droplet,
+  AlertTriangle,
+  Heart,
+  Pill,
+  Phone,
+  Trash2,
+  ExternalLink,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
+import PWAInstallBanner from '../components/common/PWAInstallBanner';
 import { useAuth } from '../context/AuthContext';
 import { doctorService } from '../services/doctorService';
 
@@ -33,6 +42,7 @@ export const DoctorDashboard = () => {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [scannedPatient, setScannedPatient] = useState(null);
   const [statusInfo, setStatusInfo] = useState({
     doctorVerificationStatus: doctorData.doctorVerificationStatus || 'pending',
     medicalRegistrationNumber: doctorData.medicalRegistrationNumber || '',
@@ -75,7 +85,28 @@ export const DoctorDashboard = () => {
 
   useEffect(() => {
     loadStatus();
+    try {
+      const stored = localStorage.getItem('lifelink_last_scanned_patient');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed?.patient) {
+          setScannedPatient(parsed);
+        }
+      }
+    } catch (e) {
+      // ignore
+    }
   }, []);
+
+  const handleClearScannedPatient = () => {
+    try {
+      localStorage.removeItem('lifelink_last_scanned_patient');
+      sessionStorage.removeItem('lifelink_recent_scan');
+    } catch (e) {
+      // ignore
+    }
+    setScannedPatient(null);
+  };
 
   const handleUpdateCredentials = async (e) => {
     e.preventDefault();
@@ -114,7 +145,13 @@ export const DoctorDashboard = () => {
   const isRejected = statusInfo.doctorVerificationStatus === 'rejected';
 
   return (
-    <div className="max-w-xl mx-auto space-y-5 pb-20 px-2 sm:px-0">
+    <div className="max-w-xl mx-auto space-y-4 pb-20 px-2 sm:px-0">
+      {/* PWA Install Button on Doctor Dashboard */}
+      <PWAInstallBanner
+        title="Install LifeLink Doctor App"
+        description="Add LifeLink to phone home screen for 1-tap rapid patient QR emergency scanning"
+      />
+
       {/* 1. Doctor Profile Header */}
       <Card className="p-4 sm:p-5 border border-slate-200">
         <div className="flex items-center justify-between">
@@ -318,6 +355,127 @@ export const DoctorDashboard = () => {
               </Button>
             </div>
           </form>
+        </Card>
+      )}
+
+      {/* 2.5 Scanned Patient Medical Information (Doctor Login View) */}
+      {scannedPatient?.patient && (
+        <Card className="p-4 sm:p-5 border-2 border-emerald-300 bg-white shadow-md space-y-3.5">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+              <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <Activity className="w-4 h-4 text-emerald-600" />
+                Scanned Patient Clinical Information
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={handleClearScannedPatient}
+              className="text-xs font-semibold text-slate-400 hover:text-rose-600 flex items-center gap-1 transition-colors"
+              title="Clear record"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear</span>
+            </button>
+          </div>
+
+          {/* Patient Overview */}
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-full bg-lifelink-600 text-white flex items-center justify-center font-bold text-lg shrink-0 shadow-xs">
+              <User className="w-6 h-6" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-base font-bold text-slate-900 truncate">
+                  {scannedPatient.patient.fullName || 'Registered Patient'}
+                </h3>
+                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1 shrink-0">
+                  <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                  Verified
+                </span>
+              </div>
+              <p className="text-xs font-mono font-bold text-lifelink-700 mt-0.5">
+                LifeLink ID: {scannedPatient.patient.lifeLinkId || 'N/A'}
+              </p>
+              <p className="text-xs text-slate-600 mt-0.5 font-medium">
+                {scannedPatient.patient.age ? `Age: ${scannedPatient.patient.age} yrs • ` : ''}
+                {scannedPatient.patient.gender || 'Gender unrecorded'}
+                {scannedPatient.patient.dateOfBirth ? ` • DOB: ${scannedPatient.patient.dateOfBirth}` : ''}
+              </p>
+            </div>
+            {/* Blood group tag */}
+            <div className="shrink-0 text-center">
+              <span className="px-3 py-1.5 rounded-xl bg-red-600 text-white font-black text-sm shadow-xs block">
+                {scannedPatient.patient.bloodGroupShort || (scannedPatient.patient.bloodGroup ? scannedPatient.patient.bloodGroup.split(' ')[0] : '—')}
+              </span>
+              <span className="text-[10px] font-bold text-slate-500 uppercase mt-0.5 block">Blood</span>
+            </div>
+          </div>
+
+          {/* Clinical summary badges */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
+            {/* Allergies */}
+            <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
+              <p className="font-bold text-amber-950 flex items-center gap-1.5 text-[11px] uppercase tracking-wider">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                Critical Allergies
+              </p>
+              <p className="text-slate-800 font-semibold mt-1">
+                {Array.isArray(scannedPatient.patient.allergies) && scannedPatient.patient.allergies.length > 0
+                  ? scannedPatient.patient.allergies.map(a => typeof a === 'string' ? a : a.allergen || a.name).filter(Boolean).join(', ')
+                  : 'No known allergies'}
+              </p>
+            </div>
+
+            {/* Current Medications */}
+            <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-200">
+              <p className="font-bold text-purple-950 flex items-center gap-1.5 text-[11px] uppercase tracking-wider">
+                <Pill className="w-3.5 h-3.5 text-purple-600" />
+                Current Medications
+              </p>
+              <p className="text-slate-800 font-semibold mt-1">
+                {Array.isArray(scannedPatient.patient.currentMedications) && scannedPatient.patient.currentMedications.length > 0
+                  ? scannedPatient.patient.currentMedications.map(m => typeof m === 'string' ? m : `${m.name || ''} ${m.dosage || ''}`.trim()).filter(Boolean).join(', ')
+                  : 'No active medications'}
+              </p>
+            </div>
+          </div>
+
+          {/* Emergency Contact */}
+          {scannedPatient.patient.emergencyContact?.phone && (
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2">
+                <Phone className="w-4 h-4 text-emerald-600" />
+                <div>
+                  <span className="font-bold text-slate-800">
+                    {scannedPatient.patient.emergencyContact.name || 'Emergency Contact'}:{' '}
+                  </span>
+                  <span className="font-mono text-slate-600">
+                    {scannedPatient.patient.emergencyContact.phone}
+                  </span>
+                </div>
+              </div>
+              <a
+                href={`tel:${scannedPatient.patient.emergencyContact.phone}`}
+                className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700"
+              >
+                Call
+              </a>
+            </div>
+          )}
+
+          {/* Action Button: View Complete Diagnostics */}
+          <Button
+            variant="primary"
+            fullWidth
+            size="md"
+            icon={ExternalLink}
+            onClick={() => navigate(`/emergency/${scannedPatient.token}`)}
+            className="bg-emerald-600 hover:bg-emerald-700 font-bold text-xs"
+          >
+            Open Complete Patient Medical &amp; Lab Records →
+          </Button>
         </Card>
       )}
 

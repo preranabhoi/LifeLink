@@ -28,6 +28,7 @@ import QRDisplay from '../components/common/QRDisplay';
 import { useAuth } from '../context/AuthContext';
 import { qrService } from '../services/qrService';
 import { usePWA } from '../hooks/usePWA';
+import PWAInstallBanner from '../components/common/PWAInstallBanner';
 
 export const QRScreen = () => {
   const navigate = useNavigate();
@@ -176,10 +177,10 @@ export const QRScreen = () => {
         width: 720,
         margin: 2,
         color: {
-          dark: '#0066CC',
+          dark: '#000000',
           light: '#FFFFFF',
         },
-        errorCorrectionLevel: 'H',
+        errorCorrectionLevel: 'M',
       });
 
       const qrImg = new window.Image();
@@ -229,6 +230,12 @@ export const QRScreen = () => {
       <PageHeader
         title={viewMode === 'lock_screen' ? 'Lock-Screen QR' : 'Your Health QR is Ready'}
         backTo="/patient-dashboard"
+      />
+
+      {/* PWA Install Button on QR Screen */}
+      <PWAInstallBanner
+        title="Install LifeLink App"
+        description="Save your Health QR directly to home screen for offline emergency scanning"
       />
 
       {/* Mode Switcher Tabs */}
@@ -397,9 +404,9 @@ export const QRScreen = () => {
                     value={displayPayload}
                     patientName={patientData.fullName}
                     lifeLinkId={patientData.lifeLinkId}
-                    size={210}
+                    size={240}
                     showDownload={true}
-                    showEmblem={true}
+                    showEmblem={false}
                   />
                 </div>
 
@@ -490,9 +497,9 @@ export const QRScreen = () => {
               <div className="p-3 bg-white rounded-2xl shadow-lg">
                 <QRDisplay
                   value={displayPayload}
-                  size={165}
+                  size={180}
                   showDownload={false}
-                  showEmblem={true}
+                  showEmblem={false}
                 />
               </div>
             </div>

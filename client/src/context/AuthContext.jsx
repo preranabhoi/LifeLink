@@ -100,6 +100,7 @@ export const AuthProvider = ({ children }) => {
     setToken(authToken);
     localStorage.setItem('lifelink_token', authToken);
     setCurrentRole(user.role);
+    localStorage.setItem('lifelink_active_role', user.role);
     setIsAuthenticated(true);
     localStorage.setItem('lifelink_is_authenticated', 'true');
 

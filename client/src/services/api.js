@@ -29,7 +29,7 @@ const API_BASE_URL = getBaseUrl();
  * Base HTTP request handler with JSON serialization and unified error formatting
  */
 export async function apiRequest(endpoint, options = {}) {
-  const { method = 'GET', body, headers = {}, timeoutMs = 8000 } = options;
+  const { method = 'GET', body, headers = {}, timeoutMs = 20000 } = options;
 
   // Build clean URL without double slashes
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;

@@ -7,16 +7,16 @@ export const QRDisplay = ({
   value = 'https://lifelink.app/emergency/demo',
   patientName = '',
   lifeLinkId = '',
-  size = 220,
+  size = 240,
   showDownload = true,
-  showEmblem = true,
+  showEmblem = false,
   className = '',
 }) => {
   const canvasRef = useRef(null);
   const [downloaded, setDownloaded] = useState(false);
 
   useEffect(() => {
-    if (canvasRef.current) {
+    if (canvasRef.current && value) {
       QRCode.toCanvas(
         canvasRef.current,
         value,
@@ -24,10 +24,10 @@ export const QRDisplay = ({
           width: size,
           margin: 2,
           color: {
-            dark: '#0A2540',
+            dark: '#000000', // Pure pitch-black for maximum optical phone camera contrast
             light: '#FFFFFF',
           },
-          errorCorrectionLevel: 'H', // High error correction to allow center emblem overlay
+          errorCorrectionLevel: 'M', // High-fidelity scan reliability without dense clutter
         },
         (error) => {
           if (error) console.error('Error generating QR code:', error);
@@ -39,7 +39,7 @@ export const QRDisplay = ({
   const handleDownload = () => {
     if (!canvasRef.current) return;
     const link = document.createElement('a');
-    link.download = `LifeLink-Health-QR-${lifeLinkId}.png`;
+    link.download = `LifeLink-Health-QR-${lifeLinkId || 'patient'}.png`;
     link.href = canvasRef.current.toDataURL('image/png');
     link.click();
     setDownloaded(true);
@@ -49,14 +49,14 @@ export const QRDisplay = ({
   return (
     <div className={`flex flex-col items-center ${className}`}>
       {/* QR Code Container */}
-      <div className="relative p-4 bg-white rounded-3xl border-2 border-slate-200/90 shadow-md flex items-center justify-center">
-        <canvas ref={canvasRef} className="rounded-2xl" />
+      <div className="relative p-3.5 bg-white rounded-3xl border-2 border-slate-200 shadow-md flex items-center justify-center">
+        <canvas ref={canvasRef} className="rounded-2xl block" />
 
-        {/* Center Heart-Pulse Emblem matching screenshots */}
+        {/* Small subtle badge only if explicitly requested, sized safely */}
         {showEmblem && (
-          <div className="absolute inset-0 m-auto w-10 h-10 rounded-xl bg-white p-1 shadow-md border border-slate-200 flex items-center justify-center">
-            <div className="w-full h-full rounded-lg bg-lifelink-600 flex items-center justify-center text-white">
-              <HeartPulse className="w-5 h-5" />
+          <div className="absolute inset-0 m-auto w-7 h-7 rounded-lg bg-white p-0.5 shadow-sm border border-slate-200 flex items-center justify-center pointer-events-none">
+            <div className="w-full h-full rounded bg-lifelink-600 flex items-center justify-center text-white">
+              <HeartPulse className="w-3.5 h-3.5" />
             </div>
           </div>
         )}
