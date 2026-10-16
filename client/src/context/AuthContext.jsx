@@ -95,8 +95,8 @@ export const AuthProvider = ({ children }) => {
     restoreSession();
   }, []);
 
-  // OTP Login & Registration success handler
-  const loginWithOtp = ({ user, token: authToken, medicalProfile }) => {
+  // Direct Login & Registration session handler
+  const loginSuccess = ({ user, token: authToken, medicalProfile }) => {
     setToken(authToken);
     localStorage.setItem('lifelink_token', authToken);
     setCurrentRole(user.role);
@@ -116,7 +116,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Real or Simulated Login handler
+  // Direct email/password login handler
   const login = async (role = 'patient', credentials = null) => {
     setLoading(true);
 
@@ -128,7 +128,7 @@ export const AuthProvider = ({ children }) => {
           const user = res.data.user;
           const authToken = res.data.token;
 
-          loginWithOtp({ user, token: authToken });
+          loginSuccess({ user, token: authToken });
           setLoading(false);
           return { success: true, user };
         }
@@ -258,7 +258,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         switchRole,
         login,
-        loginWithOtp,
+        loginSuccess,
         logout,
         updateMedicalProfile,
         logAuditAccess,

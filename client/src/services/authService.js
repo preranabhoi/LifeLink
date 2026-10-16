@@ -1,28 +1,33 @@
 /**
- * LifeLink Authentication Service
+ * LifeLink Authentication Service (Direct Email & Password Authentication)
  */
 
 import { api } from './api';
 
 export const authService = {
-  // Login with identifier (email/phone/ID) and password
+  // Login with identifier (email/phone) and password
   login: async (identifier, password) => {
     return api.post('/auth/login', { identifier, password });
   },
 
-  // Register Patient
+  // Direct Register Patient
   registerPatient: async (patientData) => {
     return api.post('/auth/register/patient', patientData);
   },
 
-  // Register Doctor
+  // Direct Register Doctor
   registerDoctor: async (doctorData) => {
     return api.post('/auth/register/doctor', doctorData);
   },
 
-  // Register Paramedic
+  // Direct Register Paramedic
   registerParamedic: async (paramedicData) => {
     return api.post('/auth/register/paramedic', paramedicData);
+  },
+
+  // Direct Register General (Role-based)
+  register: async (userData) => {
+    return api.post('/auth/register', userData);
   },
 
   // Get current authenticated user
@@ -30,23 +35,7 @@ export const authService = {
     return api.get('/auth/me');
   },
 
-  // Request verification OTP (supports mobile SMS and email channels)
-  sendOtp: async (params, role = 'patient', purpose = 'login', metadata = {}) => {
-    if (typeof params === 'object' && params !== null && !Array.isArray(params)) {
-      return api.post('/auth/otp/send', params);
-    }
-    return api.post('/auth/otp/send', { mobileNumber: params, role, purpose, metadata });
-  },
-
-  // Verify OTP and complete login or registration
-  verifyOtp: async (params, otp, purpose = 'login', metadata = {}) => {
-    if (typeof params === 'object' && params !== null && !Array.isArray(params)) {
-      return api.post('/auth/otp/verify', params);
-    }
-    return api.post('/auth/otp/verify', { mobileNumber: params, otp, purpose, metadata });
-  },
-
-  // Get diagnostic status for all auth providers (SMS, Email, Aadhaar)
+  // Get diagnostic status for auth providers
   getProviderStatus: async () => {
     return api.get('/auth/providers/status');
   },

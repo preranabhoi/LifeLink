@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 import assert from 'node:assert';
 import http from 'node:http';
 import app from '../src/server.js';
-import { disconnectDB } from '../src/config/db.js';
+import { connectDB, disconnectDB } from '../src/config/db.js';
 
 const TEST_PORT = 5057;
 
@@ -56,16 +56,18 @@ async function runPatientProfileTests() {
   let failed = 0;
 
   try {
+    await connectDB();
     server = await new Promise((resolve) => {
       const s = app.listen(TEST_PORT, () => resolve(s));
     });
 
+    const ts = Date.now();
     // 1. Register a test patient
     const regRes = await makeRequest(
       { path: '/api/auth/register/patient', method: 'POST' },
       {
         fullName: 'Test Patient Alpha',
-        mobileNumber: '+91 98765 00112',
+        mobileNumber: `+91 98${String(ts).slice(-8)}`,
         password: 'Password123!',
       }
     );
@@ -77,8 +79,8 @@ async function runPatientProfileTests() {
       { path: '/api/auth/register/paramedic', method: 'POST' },
       {
         fullName: 'Paramedic Test Rohit',
-        mobileNumber: '+91 98765 00999',
-        badgeNumber: 'EMS-0099',
+        mobileNumber: `+91 97${String(ts).slice(-8)}`,
+        badgeNumber: `EMS-${ts}`,
         password: 'Password123!',
       }
     );

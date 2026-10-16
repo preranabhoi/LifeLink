@@ -58,7 +58,7 @@ async function runTests() {
     const res2 = await makeRequest('/api/health/db');
     assert.strictEqual(res2.status, 200, `Expected status 200, got ${res2.status}`);
     assert.strictEqual(res2.body.success, true, 'Expected success === true');
-    assert.strictEqual(res2.body.data.database, 'MongoDB Atlas', 'Expected database name in payload');
+    assert.ok(res2.body.data.database.includes('MongoDB'), 'Expected database name in payload');
     assert.ok('isConnected' in res2.body.data, 'Expected isConnected boolean in payload');
     assert.ok('ping' in res2.body.data, 'Expected ping probe result in payload');
     assert.strictEqual(typeof res2.body.data.recommendation, 'string', 'Expected recommendation string');

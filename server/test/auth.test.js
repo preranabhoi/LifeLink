@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 import assert from 'node:assert';
 import http from 'node:http';
 import app from '../src/server.js';
-import { disconnectDB } from '../src/config/db.js';
+import { connectDB, disconnectDB } from '../src/config/db.js';
 
 const TEST_PORT = 5056;
 
@@ -56,10 +56,12 @@ async function runAuthTests() {
   let failed = 0;
 
   try {
+    await connectDB();
     server = await new Promise((resolve) => {
       const s = app.listen(TEST_PORT, () => resolve(s));
     });
 
+    const ts = Date.now();
     let patientToken = null;
     let doctorPendingToken = null;
 
@@ -69,7 +71,7 @@ async function runAuthTests() {
       { path: '/api/auth/register', method: 'POST' },
       {
         fullName: 'Attacker Admin',
-        mobileNumber: '+91 99999 88888',
+        mobileNumber: `+91 99${String(ts).slice(-8)}`,
         password: 'password123',
         role: 'admin',
       }
@@ -86,8 +88,8 @@ async function runAuthTests() {
       { path: '/api/auth/register/patient', method: 'POST' },
       {
         fullName: 'Test Patient One',
-        mobileNumber: '+91 98765 43210',
-        email: 'patient.one@lifelink.app',
+        mobileNumber: `+91 98${String(ts).slice(-8)}`,
+        email: `patient.${ts}@lifelink.app`,
         password: 'SecurePassword123!',
       }
     );
@@ -106,9 +108,9 @@ async function runAuthTests() {
       { path: '/api/auth/register/doctor', method: 'POST' },
       {
         fullName: 'Dr. Test Amit Deshmukh',
-        email: 'dr.amit.test@hospital.org',
-        mobileNumber: '+91 98222 33333',
-        medicalRegistrationNumber: 'MCV-98765',
+        email: `dr.amit.${ts}@hospital.org`,
+        mobileNumber: `+91 97${String(ts).slice(-8)}`,
+        medicalRegistrationNumber: `MCV-${ts}`,
         specialization: 'Emergency Medicine',
         hospitalName: 'City Care Hospital',
         password: 'DoctorPassword123!',

@@ -82,7 +82,8 @@ const userSchema = new mongoose.Schema(
     medicalRegistrationNumber: {
       type: String,
       trim: true,
-      default: '',
+      unique: true,
+      sparse: true,
     },
 
     stateMedicalCouncil: {
@@ -234,9 +235,11 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-// Hash only when a password is newly supplied or changed.
-// Do not pre-hash passwords in the controller.
 userSchema.pre('save', async function () {
+  if (!this.medicalRegistrationNumber || this.role !== 'doctor') {
+    this.medicalRegistrationNumber = undefined;
+  }
+
   if (!this.isModified('password')) return;
 
   if (this.$locals?.passwordAlreadyHashed) {

@@ -41,3 +41,5 @@ Thumbs.db
 .parcel-cache/
 .cache/
 *.tsbuildinfo
+
+.env.example

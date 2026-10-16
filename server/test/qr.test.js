@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 import assert from 'node:assert';
 import http from 'node:http';
 import app from '../src/server.js';
-import { disconnectDB } from '../src/config/db.js';
+import { connectDB, disconnectDB } from '../src/config/db.js';
 
 const TEST_PORT = 5058;
 
@@ -56,42 +56,90 @@ async function runQRTests() {
   let failed = 0;
 
   try {
+    await connectDB();
     server = await new Promise((resolve) => {
       const s = app.listen(TEST_PORT, () => resolve(s));
     });
 
+    const ts = Date.now();
     // Setup: Register Patient 1
     const p1Res = await makeRequest(
       { path: '/api/auth/register/patient', method: 'POST' },
       {
         fullName: 'Patient One',
-        mobileNumber: '+91 98765 11111',
+        mobileNumber: `+91 98${String(ts).slice(-8)}`,
         password: 'Password123!',
       }
     );
+    assert.strictEqual(p1Res.status, 201);
     const p1Token = p1Res.body.data.token;
+
+    // Complete Patient 1 profile & generate QR
+    await makeRequest(
+      {
+        path: '/api/patient/profile',
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${p1Token}` },
+      },
+      {
+        fullName: 'Patient One',
+        bloodGroup: 'B+ Positive',
+        allergies: ['Penicillin'],
+        emergencyContact: { name: 'Emergency Contact 1', phone: '+91 98111 22334' },
+      }
+    );
+    await makeRequest(
+      {
+        path: '/api/qr/generate',
+        method: 'POST',
+        headers: { Authorization: `Bearer ${p1Token}` },
+      }
+    );
 
     // Setup: Register Patient 2
     const p2Res = await makeRequest(
       { path: '/api/auth/register/patient', method: 'POST' },
       {
         fullName: 'Patient Two',
-        mobileNumber: '+91 98765 22222',
+        mobileNumber: `+91 97${String(ts).slice(-8)}`,
         password: 'Password123!',
       }
     );
+    assert.strictEqual(p2Res.status, 201);
     const p2Token = p2Res.body.data.token;
+
+    // Complete Patient 2 profile & generate QR
+    await makeRequest(
+      {
+        path: '/api/patient/profile',
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${p2Token}` },
+      },
+      {
+        fullName: 'Patient Two',
+        bloodGroup: 'O+ Positive',
+        emergencyContact: { name: 'Emergency Contact 2', phone: '+91 98111 22335' },
+      }
+    );
+    await makeRequest(
+      {
+        path: '/api/qr/generate',
+        method: 'POST',
+        headers: { Authorization: `Bearer ${p2Token}` },
+      }
+    );
 
     // Setup: Register Paramedic
     const paramRes = await makeRequest(
       { path: '/api/auth/register/paramedic', method: 'POST' },
       {
         fullName: 'Paramedic Responder',
-        mobileNumber: '+91 98765 33333',
-        badgeNumber: 'EMS-3333',
+        mobileNumber: `+91 96${String(ts).slice(-8)}`,
+        badgeNumber: `EMS-${ts}`,
         password: 'Password123!',
       }
     );
+    assert.strictEqual(paramRes.status, 201);
     const paramedicToken = paramRes.body.data.token;
 
     // Setup: Register Doctor in Pending Status
@@ -99,12 +147,13 @@ async function runQRTests() {
       { path: '/api/auth/register/doctor', method: 'POST' },
       {
         fullName: 'Dr. Pending Verification',
-        email: 'pending.doc@hospital.com',
-        mobileNumber: '+91 98765 44444',
-        medicalRegistrationNumber: 'MCV-44444',
+        email: `pending.doc.${ts}@hospital.com`,
+        mobileNumber: `+91 95${String(ts).slice(-8)}`,
+        medicalRegistrationNumber: `MCV-${ts}`,
         password: 'Password123!',
       }
     );
+    assert.strictEqual(docRes.status, 201);
     const pendingDoctorToken = docRes.body.data.token;
 
     // Test 1: Two patients receive different, unpredictable QR codes (Test Requirement 1)
@@ -192,7 +241,7 @@ async function runQRTests() {
         method: 'POST',
         headers: { Authorization: `Bearer ${paramedicToken}` },
       },
-      { qrToken: 'LLQR_completely_fake_and_invalid_token_999999' }
+      { qrToken: 'LLQR_ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff' }
     );
     assert.strictEqual(resInvalid.status, 404, `Expected 404, got ${resInvalid.status}`);
     assert.strictEqual(resInvalid.body.success, false);

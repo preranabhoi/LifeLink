@@ -70,7 +70,7 @@ export const EmergencyAccessPage = () => {
 
   useEffect(() => {
     if (isAuthenticated && (currentRole === 'doctor' || currentRole === 'paramedic' || currentRole === 'admin')) {
-      if (currentRole === 'doctor' && currentUser?.doctorVerificationStatus === 'pending') {
+      if (currentRole === 'doctor' && currentUser?.doctorVerificationStatus === 'rejected') {
         return;
       }
       fetchRecord();
@@ -176,20 +176,20 @@ export const EmergencyAccessPage = () => {
     );
   }
 
-  // Case 4: Pending Doctor
-  if (currentRole === 'doctor' && currentUser?.doctorVerificationStatus === 'pending') {
+  // Case 4: Rejected Doctor
+  if (currentRole === 'doctor' && currentUser?.doctorVerificationStatus === 'rejected') {
     return (
       <div className="max-w-md mx-auto py-6 px-3 space-y-4">
-        <Card className="p-6 border-2 border-amber-300 bg-amber-50/50 text-center space-y-4">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+        <Card className="p-6 border-2 border-rose-300 bg-rose-50/50 text-center space-y-4">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center">
             <ShieldAlert className="w-8 h-8" />
           </div>
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Doctor Verification Pending
+              Doctor Verification Rejected
             </h2>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-              Your doctor account is currently pending credential verification. Emergency records cannot be accessed until your medical registration is approved.
+              Your doctor account credentials could not be verified. Emergency records cannot be accessed.
             </p>
           </div>
           <Button

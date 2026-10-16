@@ -10,7 +10,7 @@ import http from 'node:http';
 import jwt from 'jsonwebtoken';
 import app from '../src/server.js';
 import { config } from '../src/config/env.js';
-import { disconnectDB } from '../src/config/db.js';
+import { connectDB, disconnectDB } from '../src/config/db.js';
 
 const TEST_PORT = 5059;
 
@@ -55,6 +55,7 @@ function makeRequest(options, postData = null) {
 async function runTests() {
   console.log('\n🧪 [LifeLink Identity Compliance Test] Starting Compliance & Demo Verification Suite...\n');
 
+  await connectDB();
   const server = http.createServer(app);
   await new Promise((res) => server.listen(TEST_PORT, res));
 

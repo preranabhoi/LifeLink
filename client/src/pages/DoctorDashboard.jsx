@@ -109,8 +109,8 @@ export const DoctorDashboard = () => {
     }
   };
 
-  const isApproved = statusInfo.doctorVerificationStatus === 'approved';
-  const isPending = statusInfo.doctorVerificationStatus === 'pending';
+  const isApproved = statusInfo.doctorVerificationStatus !== 'rejected';
+  const isPending = false;
   const isRejected = statusInfo.doctorVerificationStatus === 'rejected';
 
   return (

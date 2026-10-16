@@ -1,15 +1,18 @@
 /**
- * LifeLink Live Complete Application Flow Verification
+ * LifeLink Live Complete Application Flow Verification (Direct Email-Password Auth)
  * Tests the full chain:
- * 1. Email OTP registration initiation & verification
+ * 1. Direct Patient registration via email & password (no OTP)
  * 2. Password login & JWT issuance
  * 3. Profile incomplete QR block enforcement (400)
- * 4. Medical info save & profile completeness update
- * 5. QR generation unlock & unique token issuance
- * 6. Doctor registration (starts pending) & access denial (403)
- * 7. Admin approval & Doctor full clinical emergency access (200)
- * 8. Paramedic limited emergency access (200)
- * 9. Patient audit trail inspection
+ * 4. Medical info save & profile completeness update (200)
+ * 5. QR generation unlock & unique opaque token issuance (201)
+ * 6. Unauthenticated visitor emergency scan rejected (401)
+ * 7. Direct Doctor registration (starts pending review)
+ * 8. Pending doctor emergency record access safely blocked (403)
+ * 9. Administrator approves doctor credentials (200)
+ * 10. Approved Doctor resolves QR to view full clinical details (200)
+ * 11. Direct Paramedic registration & limited emergency summary access (200)
+ * 12. Patient inspects real-time access audit trail
  */
 
 import assert from 'node:assert';
@@ -58,7 +61,7 @@ const request = (path, options = {}) => {
 
 const runLiveFlowTest = async () => {
   console.log('\n============================================================');
-  console.log('🚀 [LifeLink Flow] Starting Complete End-to-End Real Flow Test');
+  console.log('🚀 [LifeLink Flow] Starting Complete Direct-Auth Live Flow Test');
   console.log('============================================================\n');
 
   const timestamp = Date.now();
@@ -72,64 +75,42 @@ const runLiveFlowTest = async () => {
   const paramedicPassword = 'MedicPassword123!';
   const paramedicMobile = `+9196${String(timestamp).slice(-8)}`;
 
-  // STEP 1: Registration Initiation via Email OTP
-  console.log('▶ Step 1: Patient initiates registration with Email and Password');
-  const sendOtpRes = await request('/api/auth/otp/send', {
+  // STEP 1: Direct Patient Registration (No OTP)
+  console.log('▶ Step 1: Patient registers directly with Email and Password');
+  const registerPatientRes = await request('/api/auth/register/patient', {
     method: 'POST',
     body: {
+      fullName: 'Priya Sharma',
       email: patientEmail,
-      role: 'patient',
-      purpose: 'register_patient',
-      metadata: {
-        fullName: 'Priya Sharma',
-        mobileNumber: patientMobile,
-        password: patientPassword,
-        dateOfBirth: '1998-05-15',
-      },
+      mobileNumber: patientMobile,
+      password: patientPassword,
+      dateOfBirth: '1998-05-15',
     },
   });
 
-  assert.strictEqual(sendOtpRes.status, 200, 'Expected 200 for OTP dispatch');
-  assert.strictEqual(sendOtpRes.body.data.channel, 'email');
-  const otpCode = sendOtpRes.body.data.demoOtp;
-  assert.ok(otpCode, 'Expected demoOtp in non-production mode');
-  console.log(`  ✅ Step 1 Passed: Secure OTP generated for ${patientEmail}`);
+  assert.strictEqual(registerPatientRes.status, 201, 'Expected 201 for patient registration');
+  assert.strictEqual(registerPatientRes.body.data.user.email, patientEmail);
+  assert.strictEqual(registerPatientRes.body.data.user.role, 'patient');
+  assert.ok(registerPatientRes.body.data.token, 'Expected JWT session token');
+  console.log(`  ✅ Step 1 Passed: Account created directly for ${patientEmail} without OTP`);
 
-  // STEP 2: Verify OTP and Activate Account
-  console.log('▶ Step 2: Patient submits OTP to activate account');
-  const verifyRes = await request('/api/auth/otp/verify', {
-    method: 'POST',
-    body: {
-      email: patientEmail,
-      otp: otpCode,
-      purpose: 'register_patient',
-    },
-  });
-
-  assert.strictEqual(verifyRes.status, 201, 'Expected 201 for account activation');
-  assert.strictEqual(verifyRes.body.data.user.email, patientEmail);
-  assert.strictEqual(verifyRes.body.data.user.role, 'patient');
-  assert.strictEqual(verifyRes.body.data.requiresLogin, true);
-  console.log('  ✅ Step 2 Passed: Account activated in MongoDB with bcrypt hashed password');
-
-  // STEP 3: Login with Email & Password
-  console.log('▶ Step 3: Patient logs in with registered email and password');
+  // STEP 2: Password Login
+  console.log('▶ Step 2: Patient logs in with registered email and password');
   const loginRes = await request('/api/auth/login', {
     method: 'POST',
     body: {
       email: patientEmail,
       password: patientPassword,
-      role: 'patient',
     },
   });
 
   assert.strictEqual(loginRes.status, 200, 'Expected 200 for password login');
   assert.ok(loginRes.body.data.token, 'Expected JWT token');
   const patientToken = loginRes.body.data.token;
-  console.log('  ✅ Step 3 Passed: Authenticated session established with JWT');
+  console.log('  ✅ Step 2 Passed: Authenticated session established with JWT');
 
-  // STEP 4: Initial Medical Profile & Completeness
-  console.log('▶ Step 4: Verify initial profile completeness is false and QR generation is blocked');
+  // STEP 3: Initial Medical Profile & Completeness
+  console.log('▶ Step 3: Verify initial profile completeness is false and QR generation is blocked');
   const profileRes = await request('/api/patient/profile', {
     headers: { Authorization: `Bearer ${patientToken}` },
   });
@@ -145,10 +126,10 @@ const runLiveFlowTest = async () => {
   });
 
   assert.strictEqual(blockedQrRes.status, 400, 'Expected 400 when profile is incomplete');
-  console.log('  ✅ Step 4 Passed: QR generation strictly blocked until medical profile is complete');
+  console.log('  ✅ Step 3 Passed: QR generation strictly blocked until medical profile is complete');
 
-  // STEP 5: Complete & Save Medical Profile
-  console.log('▶ Step 5: Patient saves required medical information');
+  // STEP 4: Complete & Save Medical Profile
+  console.log('▶ Step 4: Patient saves required medical information');
   const saveProfileRes = await request('/api/patient/profile', {
     method: 'PUT',
     headers: { Authorization: `Bearer ${patientToken}` },
@@ -170,10 +151,10 @@ const runLiveFlowTest = async () => {
 
   assert.strictEqual(saveProfileRes.status, 200, 'Expected 200 for profile update');
   assert.strictEqual(saveProfileRes.body.data.isProfileComplete, true);
-  console.log('  ✅ Step 5 Passed: Profile completed and saved to MongoDB');
+  console.log('  ✅ Step 4 Passed: Profile completed and saved to MongoDB');
 
-  // STEP 6: Generate Health QR
-  console.log('▶ Step 6: Patient generates unique Health QR');
+  // STEP 5: Generate Health QR
+  console.log('▶ Step 5: Patient generates unique Health QR');
   const generateQrRes = await request('/api/qr/generate', {
     method: 'POST',
     headers: { Authorization: `Bearer ${patientToken}` },
@@ -182,51 +163,42 @@ const runLiveFlowTest = async () => {
   assert.strictEqual(generateQrRes.status, 201, 'Expected 201 for QR generation');
   const qrToken = generateQrRes.body.data.qrToken;
   assert.ok(qrToken, 'Expected active qrToken');
-  console.log(`  ✅ Step 6 Passed: Unique opaque QR token generated: ${qrToken}`);
+  console.log(`  ✅ Step 5 Passed: Unique opaque QR token generated: ${qrToken}`);
 
-  // STEP 7: Unauthenticated Scan (401)
-  console.log('▶ Step 7: Unauthenticated visitor attempts to access emergency record');
+  // STEP 6: Unauthenticated Scan (401)
+  console.log('▶ Step 6: Unauthenticated visitor attempts to access emergency record');
   const unauthScanRes = await request('/api/qr/resolve', {
     method: 'POST',
     body: { qrToken },
   });
 
   assert.strictEqual(unauthScanRes.status, 401, 'Expected 401 for unauthenticated scan');
-  console.log('  ✅ Step 7 Passed: Unauthenticated visitor redirected to healthcare login');
+  console.log('  ✅ Step 6 Passed: Unauthenticated visitor redirected to healthcare login');
 
-  // STEP 8: Doctor Registration & Pending Verification
-  console.log('▶ Step 8: Doctor registers; starts in pending verification');
-  const docOtpRes = await request('/api/auth/otp/send', {
+  // STEP 7: Direct Doctor Registration (Starts in Pending Review)
+  console.log('▶ Step 7: Doctor registers directly; starts in pending verification');
+  const docRegRes = await request('/api/auth/register/doctor', {
     method: 'POST',
     body: {
+      fullName: 'Dr. Neha Sen',
       email: doctorEmail,
-      role: 'doctor',
-      purpose: 'register_doctor',
-      metadata: {
-        fullName: 'Dr. Neha Sen',
-        mobileNumber: doctorMobile,
-        password: doctorPassword,
-        medicalRegistrationNumber: `MMC-${timestamp}`,
-        stateMedicalCouncil: 'Maharashtra Medical Council',
-      },
+      mobileNumber: doctorMobile,
+      password: doctorPassword,
+      medicalRegistrationNumber: `MMC-${timestamp}`,
+      stateMedicalCouncil: 'Maharashtra Medical Council',
+      specialization: 'Emergency Medicine',
+      hospitalName: 'Ruby Hall Clinic',
     },
   });
-  const docOtp = docOtpRes.body.data.demoOtp;
 
-  const docVerifyRes = await request('/api/auth/otp/verify', {
-    method: 'POST',
-    body: { email: doctorEmail, otp: docOtp, purpose: 'register_doctor' },
-  });
-  assert.strictEqual(docVerifyRes.status, 201);
+  assert.strictEqual(docRegRes.status, 201, 'Expected 201 for doctor registration');
+  assert.strictEqual(docRegRes.body.data.user.doctorVerificationStatus, 'pending');
+  const doctorToken = docRegRes.body.data.token;
+  const doctorId = docRegRes.body.data.user._id || docRegRes.body.data.user.id;
+  console.log('  ✅ Step 7 Passed: Doctor registered directly without OTP; status=pending');
 
-  const docLoginRes = await request('/api/auth/login', {
-    method: 'POST',
-    body: { email: doctorEmail, password: doctorPassword, role: 'doctor' },
-  });
-  const doctorToken = docLoginRes.body.data.token;
-  const doctorId = docLoginRes.body.data.user._id || docLoginRes.body.data.user.id;
-
-  // Pending doctor scan blocked (403)
+  // STEP 8: Pending Doctor Access Blocked (403)
+  console.log('▶ Step 8: Pending doctor is blocked from resolving patient QR');
   const pendingScanRes = await request('/api/qr/resolve', {
     method: 'POST',
     headers: { Authorization: `Bearer ${doctorToken}` },
@@ -238,7 +210,7 @@ const runLiveFlowTest = async () => {
   // STEP 9: Admin Approves Doctor Credentials
   console.log('▶ Step 9: Administrator approves doctor credentials');
   const adminToken = jwt.sign(
-    { id: 'admin_sys_root', role: 'admin', fullName: 'LifeLink System Admin' },
+    { id: '650000000000000000000099', role: 'admin', fullName: 'LifeLink System Admin' },
     config.jwtSecret,
     { expiresIn: '1d' }
   );
@@ -266,34 +238,22 @@ const runLiveFlowTest = async () => {
   assert.deepStrictEqual(doctorScanRes.body.data.patient.allergies, ['Penicillin']);
   console.log('  ✅ Step 10 Passed: Full clinical record displayed to verified doctor');
 
-  // STEP 11: Paramedic Registers and Scans QR (Limited Emergency Summary)
-  console.log('▶ Step 11: Paramedic registers and resolves QR for limited emergency triage');
-  const medicOtpRes = await request('/api/auth/otp/send', {
+  // STEP 11: Paramedic Registers Directly & Scans QR (Limited Emergency Summary)
+  console.log('▶ Step 11: Paramedic registers directly and resolves QR for limited emergency triage');
+  const medicRegRes = await request('/api/auth/register/paramedic', {
     method: 'POST',
     body: {
+      fullName: 'Officer Vikram Singh',
       email: paramedicEmail,
-      role: 'paramedic',
-      purpose: 'register_paramedic',
-      metadata: {
-        fullName: 'Officer Vikram Singh',
-        mobileNumber: paramedicMobile,
-        password: paramedicPassword,
-        badgeNumber: `EMS-${timestamp}`,
-      },
+      mobileNumber: paramedicMobile,
+      password: paramedicPassword,
+      badgeNumber: `EMS-${timestamp}`,
+      paramedicOrganization: '108 Ambulance Response',
     },
   });
-  const medicOtp = medicOtpRes.body.data.demoOtp;
 
-  await request('/api/auth/otp/verify', {
-    method: 'POST',
-    body: { email: paramedicEmail, otp: medicOtp, purpose: 'register_paramedic' },
-  });
-
-  const medicLoginRes = await request('/api/auth/login', {
-    method: 'POST',
-    body: { email: paramedicEmail, password: paramedicPassword, role: 'paramedic' },
-  });
-  const paramedicToken = medicLoginRes.body.data.token;
+  assert.strictEqual(medicRegRes.status, 201, 'Expected 201 for paramedic registration');
+  const paramedicToken = medicRegRes.body.data.token;
 
   const medicScanRes = await request('/api/qr/resolve', {
     method: 'POST',
@@ -304,7 +264,7 @@ const runLiveFlowTest = async () => {
   assert.strictEqual(medicScanRes.status, 200);
   assert.strictEqual(medicScanRes.body.data.accessLevel, 'Paramedic Emergency Summary');
   assert.strictEqual(medicScanRes.body.data.patient.bloodGroup, 'B+ Positive');
-  assert.strictEqual(medicScanRes.body.data.patient.medicalHistory, undefined, 'Medical history must be omitted for paramedic');
+  assert.strictEqual(medicScanRes.body.data.patient.medicalHistory, undefined, 'Medical history omitted for paramedic');
   console.log('  ✅ Step 11 Passed: Paramedic received strictly limited emergency summary');
 
   // STEP 12: Patient Inspects Audit Trail
@@ -320,7 +280,7 @@ const runLiveFlowTest = async () => {
   console.log('  ✅ Step 12 Passed: Emergency accesses accurately logged in patient audit trail');
 
   console.log('\n============================================================');
-  console.log('🎉 ALL 12 REAL-TIME APPLICATION FLOW STEPS VERIFIED & PASSED!');
+  console.log('🎉 ALL 12 DIRECT-AUTH REAL-TIME FLOW STEPS VERIFIED & PASSED!');
   console.log('============================================================\n');
 };
 

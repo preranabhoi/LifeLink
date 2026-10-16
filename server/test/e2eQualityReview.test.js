@@ -10,7 +10,7 @@ import http from 'node:http';
 import jwt from 'jsonwebtoken';
 import app from '../src/server.js';
 import { config } from '../src/config/env.js';
-import { disconnectDB } from '../src/config/db.js';
+import { connectDB, disconnectDB } from '../src/config/db.js';
 
 const TEST_PORT = 5060;
 
@@ -57,6 +57,7 @@ async function runE2EQualityReview() {
   console.log('🚀 [LifeLink E2E Quality Review] Starting Full Workflow Audit');
   console.log('============================================================\n');
 
+  await connectDB();
   const server = http.createServer(app);
   await new Promise((res) => server.listen(TEST_PORT, res));
 
@@ -181,6 +182,13 @@ async function runE2EQualityReview() {
     // ---------------------------------------------------------
     total++;
     console.log('▶ Check 3: Patient QR Generation and Token Opacity');
+    const genQrRes = await makeRequest({
+      path: '/api/qr/generate',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${patientToken}` },
+    });
+    assert.strictEqual(genQrRes.status, 201, 'Generate QR should return 201');
+
     const getQrRes = await makeRequest({
       path: '/api/qr/my-qr',
       method: 'GET',
@@ -228,9 +236,9 @@ async function runE2EQualityReview() {
       {
         fullName: 'Dr. Sameer Joshi',
         email: doctorEmail,
-        mobileNumber: '+91 98222 33445',
+        mobileNumber: `+91 9822${String(Date.now()).slice(-6)}`,
         password: 'DoctorPassword123!',
-        medicalRegistrationNumber: 'MMC-2019-994411',
+        medicalRegistrationNumber: `MMC-${String(Date.now()).slice(-6)}`,
         stateMedicalCouncil: 'Maharashtra Medical Council',
         hospitalName: 'KEM Hospital, Mumbai',
         specialization: 'Critical Care',
@@ -338,7 +346,7 @@ async function runE2EQualityReview() {
         fullName: 'Paramedic Priya Verma',
         mobileNumber: paramedicMobile,
         password: 'ParamedicPassword123!',
-        badgeNumber: 'EMS-MH-8822',
+        badgeNumber: `EMS-MH-${Date.now()}`,
         organization: 'Mumbai Central EMS Unit #7',
         baseCity: 'Mumbai',
       }

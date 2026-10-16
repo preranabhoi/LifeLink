@@ -9,7 +9,7 @@ import http from 'node:http';
 import jwt from 'jsonwebtoken';
 import app from '../src/server.js';
 import { config } from '../src/config/env.js';
-import { disconnectDB } from '../src/config/db.js';
+import { connectDB, disconnectDB } from '../src/config/db.js';
 
 const TEST_PORT = 5058;
 
@@ -54,6 +54,7 @@ function makeRequest(options, postData = null) {
 async function runTests() {
   console.log('\n🧪 [LifeLink Verification & RBAC Test] Starting Verification & Audit Trail Suite...\n');
 
+  await connectDB();
   const server = http.createServer(app);
   await new Promise((res) => server.listen(TEST_PORT, res));
 
@@ -61,12 +62,13 @@ async function runTests() {
   let total = 0;
 
   try {
+    const ts = Date.now();
     // 1. Create Patient
     const patientRes = await makeRequest(
       { path: '/api/auth/register/patient', method: 'POST' },
       {
         fullName: 'Ananya Sharma',
-        mobileNumber: `+91 9911${Math.floor(100000 + Math.random() * 900000)}`,
+        mobileNumber: `+91 9911${String(ts).slice(-6)}`,
         password: 'PatientPassword123!',
         dateOfBirth: '1998-04-12',
         gender: 'Female',
@@ -97,6 +99,12 @@ async function runTests() {
       }
     );
 
+    await makeRequest({
+      path: '/api/qr/generate',
+      method: 'POST',
+      headers: { Authorization: `Bearer ${patientToken}` },
+    });
+
     const qrRes = await makeRequest({
       path: '/api/qr/my-qr',
       method: 'GET',
@@ -124,7 +132,7 @@ async function runTests() {
         fullName: 'Paramedic - Rajesh Kulkarni',
         mobileNumber: `+91 9933${Math.floor(100000 + Math.random() * 900000)}`,
         password: 'ParamedicPassword123!',
-        badgeNumber: 'EMS-MH-4421',
+        badgeNumber: `EMS-MH-${ts}`,
         paramedicOrganization: '108 Ambulance Service',
       }
     );

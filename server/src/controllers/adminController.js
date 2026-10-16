@@ -1,7 +1,7 @@
 
 import mongoose from 'mongoose';
 import { User } from '../models/User.js';
-import { AuditLog, decoupledAuditLogs, recordAuditLog } from '../models/AuditLog.js';
+import { AuditLog, recordAuditLog } from '../models/AuditLog.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 
 const isDatabaseReady = () => mongoose.connection.readyState === 1;

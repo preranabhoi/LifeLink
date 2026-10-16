@@ -1,4 +1,3 @@
-
 import mongoose from 'mongoose';
 import {
   EmergencyProfile,
@@ -146,7 +145,7 @@ export const getMyQR = async (req, res) => {
       return sendError(res, 'Patient account not found or inactive.', 404);
     }
 
-    const profile = await EmergencyProfile.findOne({ userId: user._id });
+    const profile = await EmergencyProfile.findOne({ userId: user._id }).select('+qrToken');
 
     const completeness = checkProfileCompleteness(profile, user);
 
@@ -417,7 +416,7 @@ export const resolveQR = async (req, res) => {
 
       return sendError(
         res,
-        'Your doctor credentials are not approved. Emergency record access is restricted until approval.',
+        'Your doctor credentials are currently pending administrative verification. Emergency record access is restricted until approval.',
         403,
         { status: actor.doctorVerificationStatus || 'pending' }
       );

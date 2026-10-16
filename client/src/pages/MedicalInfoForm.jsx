@@ -27,6 +27,7 @@ import PageHeader from '../components/common/PageHeader';
 import Badge from '../components/common/Badge';
 import { useAuth } from '../context/AuthContext';
 import { patientService } from '../services/patientService';
+import { qrService } from '../services/qrService';
 
 export const MedicalInfoForm = () => {
   const navigate = useNavigate();
@@ -244,6 +245,13 @@ export const MedicalInfoForm = () => {
       // 2. Update local state
       updateMedicalProfile(payload);
 
+      // 3. Automatically generate / activate the Health QR code
+      try {
+        await qrService.generateQR();
+      } catch (qrErr) {
+        console.warn('QR auto-generation notice:', qrErr.message);
+      }
+
       setIsSaving(false);
       setSavedSuccess(true);
     } catch (err) {
@@ -276,16 +284,19 @@ export const MedicalInfoForm = () => {
         <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-emerald-800 text-sm font-semibold animate-in fade-in">
           <div className="flex items-center gap-3">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-            <span>Medical Profile saved &amp; persisted to database successfully!</span>
+            <div>
+              <span className="font-bold">Medical Profile Saved &amp; Health QR Generated!</span>
+              <p className="text-xs font-normal text-emerald-700 mt-0.5">Your emergency QR code is now scannable by attending doctors and first responders.</p>
+            </div>
           </div>
           <Button
             type="button"
             size="sm"
             variant="primary"
             onClick={() => navigate('/qr-code')}
-            className="bg-emerald-600 hover:bg-emerald-700 text-xs text-white shrink-0"
+            className="bg-emerald-600 hover:bg-emerald-700 text-xs text-white shrink-0 font-bold"
           >
-            Go to Health QR Code →
+            View My Health QR Code →
           </Button>
         </div>
       )}

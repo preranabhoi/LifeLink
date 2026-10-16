@@ -191,8 +191,8 @@ const emergencyProfileSchema = new mongoose.Schema(
 
     qrStatus: {
       type: String,
-      enum: ['active', 'revoked'],
-      default: 'active',
+      enum: ['active', 'revoked', 'inactive'],
+      default: 'inactive',
     },
 
     qrLastGeneratedAt: {

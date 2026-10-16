@@ -7,10 +7,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
-    "test": "node test/health.test.js && node test/auth.test.js && node test/otpAuthentication.test.js && node test/patientProfile.test.js && node test/qr.test.js && node test/doctorVerificationAndAccess.test.js && node test/identityVerificationCompliance.test.js && node test/e2eQualityReview.test.js",
+    "test": "node test/health.test.js && node test/auth.test.js && node test/patientProfile.test.js && node test/qr.test.js && node test/doctorVerificationAndAccess.test.js && node test/identityVerificationCompliance.test.js && node test/e2eQualityReview.test.js",
     "test:health": "node test/health.test.js",
     "test:auth": "node test/auth.test.js",
-    "test:otp": "node test/otpAuthentication.test.js",
     "test:profile": "node test/patientProfile.test.js",
     "test:qr": "node test/qr.test.js",
     "test:verification": "node test/doctorVerificationAndAccess.test.js",
@@ -37,8 +36,7 @@
     "express-rate-limit": "^7.5.0",
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
-    "morgan": "^1.10.0",
-    "nodemailer": "^10.1.0"
+    "morgan": "^1.10.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"
