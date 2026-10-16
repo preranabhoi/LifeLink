@@ -3,7 +3,27 @@
  * Configurable HTTP client supporting backend health probes and future feature endpoints.
  */
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+const getBaseUrl = () => {
+  let envBase = (import.meta.env.VITE_API_BASE_URL || '').trim();
+
+  // If no env base provided, fallback to relative /api
+  if (!envBase) return '/api';
+
+  // Strip trailing slashes
+  envBase = envBase.replace(/\/+$/, '');
+
+  // If user provided origin without /api (e.g. https://lifelink-api.onrender.com), automatically append /api
+  if (
+    (envBase.startsWith('http://') || envBase.startsWith('https://')) &&
+    !envBase.endsWith('/api')
+  ) {
+    return `${envBase}/api`;
+  }
+
+  return envBase;
+};
+
+const API_BASE_URL = getBaseUrl();
 
 /**
  * Base HTTP request handler with JSON serialization and unified error formatting
@@ -11,9 +31,12 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 export async function apiRequest(endpoint, options = {}) {
   const { method = 'GET', body, headers = {}, timeoutMs = 8000 } = options;
 
-  // Build clean URL
-  const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const url = `${API_BASE_URL}${normalizedEndpoint}`;
+  // Build clean URL without double slashes
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  let url = `${API_BASE_URL}${cleanEndpoint}`;
+
+  // Fix any accidental duplicate slashes in path (preserving protocol https://)
+  url = url.replace(/([^:]\/)\/+/g, '$1');
 
   const requestHeaders = {
     'Content-Type': 'application/json',

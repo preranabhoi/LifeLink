@@ -54,11 +54,20 @@ if (config.nodeEnv !== 'test') {
   );
 }
 
+// Normalize duplicate slashes in request URLs (e.g., //auth -> /auth)
+app.use((req, res, next) => {
+  if (req.url && req.url.includes('//')) {
+    req.url = req.url.replace(/\/+/g, '/');
+  }
+  next();
+});
+
 // Middleware: Global API Rate Limiting (Requirement 6)
 app.use('/api', apiLimiter);
 
-// Mount Master API Router under /api
+// Mount Master API Router under /api and root fallback
 app.use('/api', apiRouter);
+app.use(apiRouter);
 
 // Root & Health check routes for cloud hosting probes (Render, Railway, etc.)
 app.get('/health', (req, res) => {
