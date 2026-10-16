@@ -24,22 +24,49 @@ const allowedOrigins = [
   'http://127.0.0.1:5173',
 ];
 
+// CORS Configuration
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow all web, Vercel, localhost, and mobile origins
+    callback(null, true);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'X-Requested-With',
+    'Accept',
+    'Origin',
+    'x-active-role',
+    'X-Active-Role',
+  ],
+  exposedHeaders: ['Authorization'],
+};
+
+// Universal CORS & Preflight middleware for cloud deployments (Vercel <-> Render)
+app.use((req, res, next) => {
+  const origin = req.headers.origin || '*';
+  res.header('Access-Control-Allow-Origin', origin);
+  res.header('Access-Control-Allow-Credentials', 'true');
+  res.header(
+    'Access-Control-Allow-Methods',
+    'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS'
+  );
+  res.header(
+    'Access-Control-Allow-Headers',
+    'Origin, X-Requested-With, Content-Type, Accept, Authorization, x-active-role, X-Active-Role, *'
+  );
+  res.header('Access-Control-Expose-Headers', 'Authorization');
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+});
+
 // Middleware: CORS
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, postman) or matching client url
-      if (!origin || allowedOrigins.includes(origin) || origin.startsWith('http://localhost:')) {
-        callback(null, true);
-      } else {
-        callback(null, true); // Permissive in dev, tighten in production config
-      }
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
-  })
-);
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // Middleware: Request Body Size Limits (Requirement 6)
 app.use(express.json({ limit: config.bodyLimit }));
@@ -107,8 +134,13 @@ export const startServer = async () => {
     // Validate critical environment settings in production (Requirement 8)
     validateProductionConfig();
 
-    // Attempt Mongoose DB connection
-    await connectDB();
+    // Attempt Mongoose DB connection (non-fatal so server still listens for probes)
+    try {
+      await connectDB();
+    } catch (dbErr) {
+      console.warn(`⚠️ [LifeLink API] Initial MongoDB connection warning: ${dbErr.message}`);
+      console.warn(`ℹ️ Server will continue listening for requests and retry connection in the background.`);
+    }
 
     serverInstance = app.listen(config.port, () => {
       console.log(`🚀 [LifeLink API] Server running on http://localhost:${config.port}`);
@@ -118,7 +150,7 @@ export const startServer = async () => {
 
     return serverInstance;
   } catch (err) {
-    console.error(`❌ [LifeLink API] Failed to start server: ${err.message}`);
+    console.error(`❌ [LifeLink API] Failed to start HTTP server: ${err.message}`);
     if (config.isProduction) process.exit(1);
   }
 };

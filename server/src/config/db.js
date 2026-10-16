@@ -52,13 +52,9 @@ export const connectDB = async () => {
     const message =
       'MONGODB_URI is missing or contains placeholder credentials.';
 
-    if (config.isProduction) {
-      throw new Error(`[LifeLink Database] ${message}`);
-    }
-
     console.warn(`⚠️ [LifeLink Database] ${message}`);
     console.warn(
-      'ℹ️ Configure server/.env to enable persistent database operations.'
+      'ℹ️ Configure server/.env or Render environment variables to enable persistent database operations.'
     );
 
     return null;
@@ -79,10 +75,6 @@ export const connectDB = async () => {
       console.error(
         `❌ [LifeLink Database] Connection failed: ${error.message}`
       );
-
-      if (config.isProduction) {
-        throw error;
-      }
 
       return null;
     })

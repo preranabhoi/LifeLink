@@ -60,14 +60,14 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // 1. STRICT PRIVACY: NEVER cache any API calls, tokens, backend endpoints, or non-GET requests
+  // 1. STRICT PRIVACY & CORS: Bypass Service Worker completely for all API calls, cross-origin, or non-GET requests
   if (
     url.pathname.includes('/api') ||
+    url.origin !== self.location.origin ||
     request.method !== 'GET' ||
-    request.headers.has('Authorization') ||
-    url.origin !== self.location.origin
+    request.headers.has('Authorization')
   ) {
-    event.respondWith(fetch(request));
+    // Return without event.respondWith: browser handles network request directly
     return;
   }
 
@@ -81,10 +81,13 @@ self.addEventListener('fetch', (event) => {
         if (cachedIndex) return cachedIndex;
 
         const cachedOffline = await cache.match('/offline.html');
-        return cachedOffline || new Response('Offline — Please check internet connection', {
-          status: 503,
-          headers: { 'Content-Type': 'text/plain' }
-        });
+        return (
+          cachedOffline ||
+          new Response('Offline — Please check internet connection', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain' },
+          })
+        );
       })
     );
     return;
@@ -106,26 +109,32 @@ self.addEventListener('fetch', (event) => {
           return cachedResponse;
         }
 
-        return fetch(request).then((networkResponse) => {
-          // Cache successful static asset responses
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-            const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseToCache);
-            });
-          }
-          return networkResponse;
-        }).catch(() => {
-          // If offline and image requested, return empty response or fallback icon
-          return caches.match('/favicon.svg');
-        });
+        return fetch(request)
+          .then((networkResponse) => {
+            // Cache successful static asset responses
+            if (
+              networkResponse &&
+              networkResponse.status === 200 &&
+              networkResponse.type === 'basic'
+            ) {
+              const responseToCache = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(request, responseToCache);
+              });
+            }
+            return networkResponse;
+          })
+          .catch(() => {
+            // If offline and image requested, return fallback icon
+            return caches.match('/favicon.svg');
+          });
       })
     );
     return;
   }
 
-  // Default network pass-through
-  event.respondWith(fetch(request));
+  // Default: browser handles other requests natively without SW interception
+  return;
 });
 
 // Listen for message from client to trigger skipWaiting

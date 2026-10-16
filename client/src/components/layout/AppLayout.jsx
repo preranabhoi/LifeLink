@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { WifiOff, RefreshCw, Download, ArrowUpCircle } from 'lucide-react';
+import { WifiOff, RefreshCw, Download, ArrowUpCircle, Globe } from 'lucide-react';
 import Navbar from '../common/Navbar';
 import BottomNav from '../common/BottomNav';
 import Footer from '../common/Footer';
-import { checkHealth, checkDatabaseHealth } from '../../services/api';
+import { checkHealth, checkDatabaseHealth, getBaseUrl } from '../../services/api';
 import { usePWA } from '../../hooks/usePWA';
 
 export const AppLayout = ({ children, hideFooter = false }) => {
@@ -15,6 +15,13 @@ export const AppLayout = ({ children, hideFooter = false }) => {
     db: null,
   });
   const [isCheckingHealth, setIsCheckingHealth] = useState(false);
+
+  const isDeployedEnv =
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1';
+
+  const isBaseUrlDefault = getBaseUrl() === '/api';
 
   const fetchHealth = async () => {
     setIsCheckingHealth(true);
@@ -79,6 +86,29 @@ export const AppLayout = ({ children, hideFooter = false }) => {
             className="px-2.5 py-1 bg-white text-lifelink-800 rounded-lg font-bold text-[11px] hover:bg-sky-50 transition-colors shadow-xs"
           >
             Update Now
+          </button>
+        </div>
+      )}
+
+      {/* 3. Deployed Environment Notice (Missing Backend URL or Sleeping Server) */}
+      {isDeployedEnv && (isBaseUrlDefault || serverStatus.status === 'offline') && (
+        <div className="bg-slate-900 text-white px-4 py-2 text-xs font-medium flex items-center justify-between gap-3 shadow-md sticky top-0 z-40 border-b border-slate-800">
+          <div className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-teal-400 shrink-0 animate-pulse" />
+            <span className="text-slate-200">
+              {isBaseUrlDefault
+                ? 'Backend URL not set for this deployment. Please connect your Render server to enable register and login.'
+                : 'Connecting to Render backend server (free tier takes ~30-50s to wake up from sleep)...'}
+            </span>
+          </div>
+          <button
+            onClick={() => {
+              const btn = document.getElementById('btn-backend-settings');
+              if (btn) btn.click();
+            }}
+            className="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white rounded-lg font-bold text-[11px] transition-colors shrink-0 shadow-xs cursor-pointer"
+          >
+            {isBaseUrlDefault ? 'Connect Server' : 'Check Status'}
           </button>
         </div>
       )}

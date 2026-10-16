@@ -16,11 +16,14 @@ import {
   Loader2,
   Eye,
   EyeOff,
+  Globe,
+  Settings,
 } from 'lucide-react';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import { useAuth } from '../context/AuthContext';
 import { authService } from '../services/authService';
+import { getBaseUrl } from '../services/api';
 
 export const Login = () => {
   const navigate = useNavigate();
@@ -310,9 +313,34 @@ export const Login = () => {
 
       {/* Notifications */}
       {errorMsg && (
-        <div className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2 text-xs text-red-700">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
-          <div className="flex-1 font-medium">{errorMsg}</div>
+        <div className="p-3 bg-red-50 border border-red-200 rounded-xl space-y-2 text-xs text-red-700">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+            <div className="flex-1 font-medium">{errorMsg}</div>
+          </div>
+          {(errorMsg.toLowerCase().includes('connect') ||
+            errorMsg.toLowerCase().includes('timed out') ||
+            errorMsg.toLowerCase().includes('endpoint') ||
+            (typeof window !== 'undefined' &&
+              window.location.hostname !== 'localhost' &&
+              getBaseUrl() === '/api')) && (
+            <div className="pt-2 flex items-center justify-between border-t border-red-200/60">
+              <span className="text-[11px] text-red-600 font-semibold truncate max-w-[200px]">
+                API: <code className="font-mono bg-red-100 px-1 py-0.5 rounded">{getBaseUrl()}</code>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const btn = document.getElementById('btn-backend-settings');
+                  if (btn) btn.click();
+                }}
+                className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-lg font-bold text-[11px] transition-colors shadow-xs flex items-center gap-1 cursor-pointer shrink-0"
+              >
+                <Settings className="w-3 h-3" />
+                <span>Configure URL</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
